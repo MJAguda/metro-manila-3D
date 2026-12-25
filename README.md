@@ -3,6 +3,8 @@
 A detailed 3D map of the 17 cities and municipalities of Metro Manila, cut along their real borders. It is the base
 for a city-building simulator about traffic and flooding. Game mechanics come later; this stage is the map only.
 
+Live: https://mjaguda.github.io/metro-manila-3D/ (republished after every push to `main` that changes `public/`)
+
 ## Run it
 
 ```bash
@@ -70,6 +72,14 @@ Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
   OpenStreetMap has them. To rebuild only the roads: `python3 tools/tiles.py --roads marikina` (or `all`).
 - `public/src/traffic.js` moves the vehicles: they pick a route, keep their distance, change lanes, queue at red lights,
   give way and turn. `main.js` only draws them. Only roads near the camera are alive.
+- Every vehicle is a solid box with a front axle that steers and a rear axle that follows. A move that would touch another
+  vehicle is refused, so they brake, wait or back up instead of passing through each other.
+- Road rules come from Republic Act 4136 (sections 35 to 45, listed at the top of `traffic.js`): keep right, signal before
+  turning or changing lanes, change lanes only into a safe gap, turn from the correct lane, yield to the right and to
+  through roads. Speed limits are 20 to 40 km/h by road type, 60 on the big roads (an MMDA rule; 50 for buses).
+- The panel at the left shows how many vehicles are on Metro Manila's roads, per kind; typed numbers stay in that browser.
+  The defaults are estimates (sources in `estimate()` in `traffic.js`). The roads near the camera get their share of the
+  total by lane length, from `public/cities/roads.json`; run `python3 tools/lanes.py` after rebuilding roads.
 - **Now** follows the clock in Manila; Day, Sunset and Night use a weekday at 1 PM, 5:50 PM and 10 PM.
 - Real: roads, one-way streets, lanes where mapped, light locations. Estimated: the hourly pattern, light timings, the mix
   of vehicles and every single vehicle. No public service shares the position of individual cars.
