@@ -48,7 +48,8 @@ Packages live in `.pylibs/` (osmium, shapely, rasterio, numpy): run `export PYTH
 4. `python3 tools/tiles.py marikina` - builds one city, or `all`. Reload the page afterwards, not during
 5. `python3 tools/rail.py` - railways, for the whole metro (needs the built cities). Rebuild the cities a line passes through
    when its stations change, because mapped station buildings are left out there
-6. `python3 tools/routes.py` - bus and jeepney routes and road bans, for the whole metro. Run it after rebuilding roads
+6. `python3 tools/routes.py` - bus and jeepney routes, their stops and road bans, for the whole metro. Run it after rebuilding roads
+7. `python3 tools/graph.py` - all roads of the metro in one file (`public/cities/graph.json`) for trip times. Run it after rebuilding roads
 
 Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
 
@@ -126,6 +127,26 @@ Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
   of vehicles and every single vehicle. No public service shares the position of individual cars.
 - Test it without the viewer (server running): `node tools/check_traffic.mjs 121.0244 14.5560 0.8 240`
 
-**Live road speeds (optional).** Get a TomTom developer key, save it as one line in `data/tomtom.key` (git ignores this
-file) and restart `serve.py`. Roads near the camera then take their real speed and crowding from TomTom, at most 600
-requests a day. The key stays on the server; only map coordinates are sent. Check TomTom's terms before publishing.
+**Live traffic (optional).** Get a TomTom developer key, save it as one line in `data/tomtom.key` (git ignores this file)
+and choose Now. `public/serve.py` then asks TomTom for traffic tiles (speeds on nearly all through roads) and incidents
+(accidents, closures, road works, jams), so the key never reaches the page. Roads are coloured by how fast they move compared
+with a clear road, vehicles drive at the reported speeds, slow and jammed roads are already queued when you arrive, and closed
+roads stay empty. The Live traffic button hides the colours. Speeds are renewed every 3 minutes, incidents every 20.
+The number of vehicles in a queue is estimated from the speed: TomTom gives speeds, not counts. Small streets without data
+keep the typical pattern. The server counts its requests in `data/tomtom.used.json` and stops before the free allowance ends.
+The published page has no server and so no live traffic, slowest roads list or road works. Read TomTom's terms before showing its data to the public.
+Check: `node tools/check_live.mjs 121.0537 14.5812`.
+
+**Trip time.** Choose two places (type a name or click the map) to see the quickest way by car, the time now and the time on clear
+roads. `public/src/trip.js` finds the way, `tripmap.js` draws it. Roads without live data use estimated speeds for their size and
+the hour, set at the top of `trip.js`. The Slowest main roads list averages live speeds over whole roads of 2 km or more.
+
+**Number coding and truck ban.** `public/src/rules.js` holds the days, hours, plate digits and holidays. Cars and vans with a coded
+plate stay away during coding hours; trucks stay off main roads during the ban, and off EDSA all day. Published truck ban hours
+differ between sources, so check them with the MMDA. Dates of moved holidays are added by hand.
+
+**Stops.** Buses and jeepneys pull over at mapped stops, jeepneys also just past corners. How long they wait is an estimate.
+
+**Road works, closures and accidents.** `public/src/works.js` places cones, barriers and stopped cars where TomTom reports them.
+The place is real; the number of cones or cars, and which lane, are invented.
+Check rules, stops and road works: `node tools/check_rules.mjs 121.0509 14.5817`.

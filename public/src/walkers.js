@@ -8,7 +8,7 @@ export const strideOf = v => min(1.12, sqrt(max(0, v) / 1.25)); // how far the l
 export const cadence = v => { const a = strideOf(v); return v < .02 ? 0 : v * 2 * PI / (4 * .87 * sin(a * .42)); }; // steps that match the ground covered
 
 export class Walkers {
-  constructor({ traffic, height, radius = 420, limit = 1200, random = Math.random, seen = () => false }) { Object.assign(this, { traffic, height, radius, limit, random, seen, spots: new Map(), pieces: [], active: [], people: [], posts: new Map(), lamps: new Map(), level: .5, dark: false, goal: 0, tick: 0, nid: 0, ways: new Map(), known: -1, turned: 0 }); }
+  constructor({ traffic, height, radius = 420, limit = 1200, random = Math.random, seen = () => false }) { Object.assign(this, { traffic, height, radius, limit, random, seen, spots: new Map(), pieces: [], active: [], people: [], posts: new Map(), lamps: new Map(), level: .5, dark: false, goal: 0, tick: 0, nid: 0, ways: new Map(), known: -1, turned: 0, loading: [], boarded: 0, landed: 0 }); }
   // ---- the network ----
   spot(x, y) { for (let i = -3; i < 4; i++) for (let j = -3; j < 4; j++) { const s = this.spots.get((x + i) * 1048576 + y + j); if (s) return s; } const s = { x: x / 10, z: -y / 10, out: [] }; this.spots.set(x * 1048576 + y, s); return s; }
   piece(o, a, b) { const C = [0]; for (let i = 1; i < o.P.length; i++) C.push(C[i - 1] + hypot(o.P[i][0] - o.P[i - 1][0], o.P[i][1] - o.P[i - 1][1])); let X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9; for (const [x, z] of o.P) { X0 = min(X0, x); X1 = max(X1, x); Z0 = min(Z0, z); Z1 = max(Z1, z); } Object.assign(o, { C, T: C[C.length - 1], a, b, bb: [X0, X1, Z0, Z1], on: false }); if (o.T < .05 && a === b) return; a.out.push(o); if (a !== b) b.out.push(o); this.pieces.push(o); }
@@ -40,6 +40,17 @@ export class Walkers {
     const n = w.dir > 0 ? w.p.b : w.p.a, L = []; let sum = 0; for (const q of n.out) { if (q === w.p || !q.on || (q.kind === 1 && w.crossed > 0)) continue; sum += q.kind === 1 ? q.painted ? 1.6 : .9 : 1; L.push([sum, q]); }
     if (!L.length) return null; const r = this.random() * sum, q = L.find(o => o[0] >= r)[1]; return { p: q, dir: q.a === n ? 1 : -1 };
   }
+  // ---- getting on and off buses and jeepneys ----
+  // buses have the door at the front on the kerb side; jeepneys are entered from the back
+  door(c, o) { const [a, b] = c.k === 'bus' ? [4.6, c.w / 2 + .42] : [-c.l / 2 - .45, .45]; o.x = (c.x + c.rx) / 2 + c.dx * a - c.dz * b; o.z = (c.z + c.rz) / 2 + c.dz * a + c.dx * b; return o; }
+  nearest(x, z, r) { let best = null, m = r; for (const p of this.active) { const b = p.bb; if (p.kind || x < b[0] - r || x > b[1] + r || z < b[2] - r || z > b[3] + r) continue; for (let i = 1; i < p.P.length; i++) { const [ax, az] = p.P[i - 1], X = p.P[i][0] - ax, Z = p.P[i][1] - az, f = clamp(((x - ax) * X + (z - az) * Z) / (X * X + Z * Z || 1)), d = hypot(ax + X * f - x, az + Z * f - z); if (d < m) { m = d; best = { p, s: p.C[i - 1] + (p.C[i] - p.C[i - 1]) * f }; } } } return best; }
+  stops(dt, x, z) {
+    const T = this.traffic, o = this.tmp3 ||= {}, R2 = this.radius ** 2; for (const c of T.loads.splice(0)) { if (c.dead || !c.load || (c.x - x) ** 2 + (c.z - z) ** 2 > R2) continue; this.loading.push(c); this.stopped = (this.stopped || 0) + 1; c.load.off = 1 + floor(this.random() * (c.k === 'bus' ? 4 : 3)); c.load.next = .8; this.door(c, o); let n = 1 + floor(this.random() * 3); const near = this.people.filter(w => !w.dead && !w.board && !w.cross && !w.p.kind && !w.at_ && (w.x - o.x) ** 2 + (w.z - o.z) ** 2 < (w.waits ? 500 : 196)).sort((a, b) => !!b.waits - !!a.waits); for (const w of near) if (n-- > 0) { w.board = c; w.then = null; w.pause = 0; } }
+    this.loading = this.loading.filter(c => !c.dead && c.load); for (const c of this.loading) { const L = c.load; if ((L.next -= dt) < 0 && L.off > 0) { L.off--; L.next = .9 + this.random() * .7; this.land(c); } if (T.t - L.t < 30 && this.people.some(w => w.board === c && !w.dead)) c.halt = max(c.halt, 1.2); }
+    // a few people wait at every mapped stop
+    if (this.tick % 40 === 7) for (const e of T.active) { if (!e.halts?.length) continue; for (const h of e.halts) { if (!h.bus) continue; const q = T.at(e, h.s, e.w / 2 + 1, o); if ((o.x - x) ** 2 + (o.z - z) ** 2 > R2) continue; if (!h.spot || !h.spot.p.on) h.spot = this.nearest(o.x, o.z, 9); if (!h.spot) continue; const n = this.people.filter(w => w.waits === h && !w.dead).length, want = floor((2 + floor(h.s) % 5) * (.4 + this.level)); if (n < want && (!h.met || !this.seen(q.x, q.y + 1, q.z))) for (let i = h.met ? want - 1 : n; i < want; i++) { const w = this.spawn(h.spot.p, clamp(h.spot.s + (this.random() - .5) * 6, 0, h.spot.p.T)); if (w) { w.waits = h; w.pause = 60 + this.random() * 150; w.v = w.go_ = 0; } } h.met = true; } }
+  }
+  land(c) { const o = this.door(c, this.tmp4 ||= {}), q = this.nearest(o.x, o.z, 14); let w = null; if (!q) { this.far = (this.far || 0) + 1; return; } for (let i = 0; i < 6 && !w; i++) w = this.spawn(q.p, clamp(q.s + (i ? (this.random() - .5) * 8 : 0), 0, q.p.T)); if (!w) { this.full = (this.full || 0) + 1; return; } const old = [w.x, w.z]; w.x = w.rx = o.x; w.z = w.rz = o.z; if (this.traffic.around(o.x, o.z).some(p => p !== w && p.k === 'person' && hypot(p.x - o.x, p.z - o.z) < SIZE)) { [w.x, w.z] = old; this.drop(w); return; } this.traffic.file(w); w.pause = 0; w.lift = 0; w.cross = true; w.y = this.height(w.x, w.z); w.v = w.go_ = .3; this.landed++; }
   // ---- one person ----
   around(w) { w.dir = -w.dir; w.then = null; w.wait = 0; this.turned++; if (w.p.kind === 1) return; w.u = clamp(w.u + (this.random() - .5) * .3, 0, 1.6); }
   free(w, x, z) { // would this step touch someone or something? Moving apart is always fine
@@ -50,18 +61,18 @@ export class Walkers {
     const o = this.tmp ||= {}, q = this.tmp2 ||= {}; w.age += dt; w.crossed -= dt; let want = w.pace * (w.p.kind === 1 ? 1.12 : 1);
     if (w.pause > 0) { w.pause -= dt; want = 0; } else if (w.p.kind === 0 && !w.then && this.random() < dt * .006) w.pause = 4 + this.random() * 16; // someone stops to look or wait
     // the goal runs ahead along the way; the person follows it, which rounds off every corner
-    this.at(w.p, w.s, w.u, o); for (let i = 0; i < 6 && hypot(o.x - w.x, o.z - w.z) < .45; i++) {
+    const c = w.board; if (c && (c.dead || !c.load)) { w.board = null; w.waits = null; } this.at(w.p, w.s, w.u, o); if (w.board) { this.door(c, o); w.cross = true; want = w.pace * 1.25; if (hypot(o.x - w.x, o.z - w.z) < .5) { this.boarded++; this.drop(w); return; } } else for (let i = 0; i < 6 && hypot(o.x - w.x, o.z - w.z) < .45; i++) {
       const end = w.dir > 0 ? w.p.T - w.s : w.s; if (end > .02) { w.s += w.dir * min(.15, end); this.at(w.p, w.s, w.u, o); continue; }
       w.then ||= this.next(w); if (!w.then) { if (hypot(o.x - w.x, o.z - w.z) < .4) this.around(w); break; }
       if (w.then.p.kind === 1) { const near = hypot(o.x - w.x, o.z - w.z) < .3 + (w.held ? 1.3 : 0); if (!near) break; if (!this.may(w, w.then.p)) { want = 0; w.held = false; w.at_ = true; if (w.wait > 95) this.around(w); break; } }
       const last = w.p; w.p = w.then.p; w.dir = w.then.dir; w.s = w.dir > 0 ? 0 : w.p.T; w.then = null; w.at_ = false; if (w.p.kind === 1) { w.cross = true; w.u = (this.random() - .5) * 1.4; } else if (last.kind === 1) { w.crossed = 12; w.u = w.like; } this.at(w.p, w.s, w.u, o);
     }
-    if (w.cross && w.p.kind !== 1 && hypot(o.x - w.x, o.z - w.z) < 1) w.cross = false;
+    if (w.cross && !w.board && w.p.kind !== 1 && hypot(o.x - w.x, o.z - w.z) < 1) w.cross = false;
     let gx = o.x - w.x, gz = o.z - w.z; const gl = hypot(gx, gz) || 1; gx /= gl; gz /= gl; if (gl < .06) want = 0;
     // step aside for whatever stands or comes in the way, keeping right when in doubt
     if (want > 0 && (this.tick + w.id) % 3 === 0) { let push = 0, slow = 1; const see = (x, z, r, away) => { const X = x - w.x, Z = z - w.z, f = X * gx + Z * gz, side = X * -gz + Z * gx; if (f < .05 || f > (away ? 1.6 : 2.6) || abs(side) > r + .3) return; push += (abs(side) < .05 ? -1 : -Math.sign(side)) * (1.2 - f * .3) * (abs(side) < .05 ? -1 : 1); if (away && f < .9) slow = .6; };
       for (const c of this.traffic.around(w.x, w.z)) if (c.k === 'person' && c !== w) see(c.x, c.z, .46, c.v > .3 && c.dx * gx + c.dz * gz > .5); this.solid(w.x, w.z, c => see(c[0], c[1], c[2] + .22, false)); w.push = clamp(push, -1, 1); w.slow = slow; }
-    if (want > 0) { const right = -gz * o.nx + gx * o.nz, a = w.push * (right >= 0 ? 1 : -1); w.u = clamp(a ? w.u + a * dt * 1.1 : w.u + clamp((w.p.kind === 1 ? w.u : w.like) - w.u, -dt * .25, dt * .25), o.low, o.room); want *= w.slow; }
+    if (want > 0) { const right = w.board ? 0 : -gz * o.nx + gx * o.nz, a = w.push * (right >= 0 ? 1 : -1); w.u = clamp(a ? w.u + a * dt * 1.1 : w.u + clamp((w.p.kind === 1 ? w.u : w.like) - w.u, -dt * .25, dt * .25), o.low, o.room); want *= w.slow; }
     w.v += clamp(want - w.v, -4 * dt, 1.8 * dt); let moved = 0;
     if (w.v > .01 && want > 0) { const d = min(w.v * dt, gl); let x = w.x + gx * d, z = w.z + gz * d, hit = this.free(w, x, z); if (hit) { for (const k of [.9, -.9, 1.7, -1.7]) { const c = cos(k), s = sin(k), X = w.x + (gx * c - gz * s) * d * .7, Z = w.z + (gx * s + gz * c) * d * .7; if (abs(k) > 1 && w.wait < .6) break; if (hypot(X - o.x, Z - o.z) < .8 && !this.free(w, X, Z)) { x = X; z = Z; hit = null; break; } } }
       if (hit) { w.v = 0; w.held = hit.k === 'person'; } else { moved = hypot(x - w.x, z - w.z); w.x = w.rx = x; w.z = w.rz = z; this.traffic.file(w); } }
@@ -84,7 +95,7 @@ export class Walkers {
   step(dt, x, h, z) {
     if (this.tick++ % 20 === 0) this.look(x, h, z);
     for (const w of this.people) { if (w.dead) continue; const far = (w.x - x) ** 2 + (w.z - z) ** 2 + h * h, every = far < 10000 ? 1 : far < 40000 ? 2 : 3; w.lag = (w.lag || 0) + dt; if ((this.tick - w.id) % every) continue; const d = min(.12, w.lag); w.lag = 0; this.walk(w, d); }
-    if (this.tick % 10 || !this.active.length) return; this.people = this.people.filter(w => !w.dead); const N = this.people.length, A = this.table, all = A[A.length - 1];
+    this.stops(dt, x, z); if (this.tick % 10 || !this.active.length) return; this.people = this.people.filter(w => !w.dead); const N = this.people.length, A = this.table, all = A[A.length - 1];
     // people come and go only out of sight
     for (let i = 0; i < 8 && N + i < this.goal * .98; i++) { const r = this.random() * all; let lo = 0, hi = A.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; A[m] > r ? hi = m : lo = m + 1; } const p = this.active[lo], s = this.random() * p.T, o = this.at(p, s, 0, {}); if (!this.seen(o.x, this.height(o.x, o.z) + 1, o.z)) this.spawn(p, s); }
     for (let i = 0; i < 10 && N > this.goal * 1.05 + 1; i++) { const w = this.people[floor(this.random() * N)]; if (!w.dead && !this.seen(w.x, w.y + 1, w.z)) this.drop(w); }

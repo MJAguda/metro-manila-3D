@@ -3,4 +3,4 @@ data/work/
 .pylibs/
 __pycache__/
 node_modules/
-data/tomtom.key
+data/tomtom.*

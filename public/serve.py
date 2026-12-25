@@ -1,13 +1,19 @@
 """Serve the viewer: python3 public/serve.py [port]
 
-Live traffic is optional. With a TomTom key in data/tomtom.key, the viewer asks this server for road speeds and this
-server asks TomTom, so the key never reaches the page. Answers are kept 5 minutes, and it stops at 600 requests a day.
+Live traffic is optional. With a TomTom key in data/tomtom.key, the viewer asks this server for traffic tiles and incidents
+and this server asks TomTom, so the key never reaches the page. Answers are kept for a while and requests are counted per
+day and month in data/tomtom.used.json, so that it stays inside TomTom's free allowance.
 """
-import functools, http.server, json, os, sys, time, urllib.parse, urllib.request
+import functools, http.server, json, math, os, sys, threading, time, urllib.parse, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
-KEY = os.path.join(HERE, '..', 'data', 'tomtom.key')
-API = os.environ.get('TOMTOM_URL', 'https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/12/json')
-DAILY, seen, used = 600, {}, [0, 0]
+DATA = os.path.join(HERE, '..', 'data')
+KEY, USED = os.path.join(DATA, 'tomtom.key'), os.path.join(DATA, 'tomtom.used.json')
+API = os.environ.get('TOMTOM_URL', 'https://api.tomtom.com/traffic')
+# free per month in December 2026: 200,000 vector tiles and 2,500 incident requests. (a day, a month, seconds an answer is kept)
+LIMIT = dict(tile=(6000, 190000, 150), incidents=(75, 2400, 1200))
+FIELDS = '{incidents{geometry{type,coordinates},properties{iconCategory,magnitudeOfDelay,events{description},startTime,endTime,from,to,length,delay}}}'
+BOX = '120.90,14.34,121.14,14.79'
+kept, lock = {}, threading.Lock()
 
 
 def key():
@@ -16,20 +22,40 @@ def key():
     except OSError: return ''
 
 
-def flow(lat, lon):
-    now, day = time.time(), int(time.time() // 86400)
-    if (lat, lon) in seen and now - seen[lat, lon][0] < 300: return 200, seen[lat, lon][1]
-    if used[0] != day: used[:] = [day, 0]
-    if used[1] >= DAILY: return 429, {}
-    used[1] += 1
+def allowed(kind):
+    """Count one request, unless the day's or the month's share is used up."""
+    day, month = time.strftime('%Y-%m-%d', time.gmtime()), time.strftime('%Y-%m', time.gmtime())
+    with lock:
+        try:
+            with open(USED) as f: n = json.load(f)
+        except (OSError, ValueError): n = {}
+        if n.get('month') != month: n = dict(month=month, months={})
+        if n.get('day') != day: n.update(day=day, days={})
+        if n['days'].get(kind, 0) >= LIMIT[kind][0] or n['months'].get(kind, 0) >= LIMIT[kind][1]: return False
+        for q in ('days', 'months'): n[q][kind] = n[q].get(kind, 0) + 1
+        with open(USED + '.new', 'w') as f: json.dump(n, f)
+        os.replace(USED + '.new', USED)
+        return True
+
+
+def ask(kind, name, path, **query):
+    now = time.time(); old = kept.get(name)
+    if old and now - old[0] < LIMIT[kind][2]: return 200, old[1]
+    if not allowed(kind): return (200, old[1]) if old and now - old[0] < 3600 else (429, b'')
     try:
-        with urllib.request.urlopen(f'{API}?{urllib.parse.urlencode(dict(key=key(), point=f"{lat},{lon}", unit="KMPH"))}', timeout=8) as r: d = json.load(r)['flowSegmentData']
+        with urllib.request.urlopen(f'{API}{path}?{urllib.parse.urlencode(dict(key=key(), **query))}', timeout=10) as r: body = r.read()
     except Exception as e:                  # never print the address: it holds the key
         print('TomTom did not answer:', type(e).__name__, getattr(e, 'code', ''), flush=True)
-        return 502, {}
-    if len(seen) > 5000: seen.clear()
-    seen[lat, lon] = (now, dict(speed=0 if d.get('roadClosure') else d['currentSpeed'], free=d['freeFlowSpeed']))
-    return 200, seen[lat, lon][1]
+        return 502, b''
+    if len(kept) > 600: kept.clear()
+    kept[name] = (now, body)
+    return 200, body
+
+
+def tile(kind, z, x, y):
+    n = 2 ** z; lon = (x + .5) / n * 360 - 180; lat = math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (y + .5) / n))))
+    if kind not in ('absolute', 'relative') or z not in (12, 13) or not (14.2 < lat < 14.95 and 120.75 < lon < 121.3): return 400, b''
+    return ask('tile', (kind, z, x, y), f'/map/4/tile/flow/{kind}/{z}/{x}/{y}.pbf', margin='0.0')
 
 
 class H(http.server.SimpleHTTPRequestHandler):
@@ -37,15 +63,14 @@ class H(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         if not u.path.startswith('/live/'): return super().do_GET()
-        code, out = 404, {}
-        if u.path == '/live/status': code, out = 200, dict(on=bool(key()))
-        elif u.path == '/live/flow' and key():
-            q = urllib.parse.parse_qs(u.query)
-            try: lat, lon = (round(float(q[k][0]), 4) for k in ('lat', 'lon'))
-            except (KeyError, ValueError): lat = lon = 0
-            code, out = flow(lat, lon) if 14.3 < lat < 14.85 and 120.85 < lon < 121.2 else (400, {})
-        text = json.dumps(out).encode()
-        self.send_response(code); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(text))); self.end_headers(); self.wfile.write(text)
+        code, text, mime = 404, b'{}', 'application/json'
+        if u.path == '/live/status': code, text = 200, json.dumps(dict(on=bool(key()))).encode()
+        elif u.path == '/live/incidents' and key(): code, text = ask('incidents', 'incidents', '/services/5/incidentDetails', bbox=BOX, fields=FIELDS, language='en-GB', timeValidityFilter='present')
+        elif u.path == '/live/tile' and key():
+            q, mime = urllib.parse.parse_qs(u.query), 'application/x-protobuf'
+            try: code, text = tile(q['type'][0], *(int(q[k][0]) for k in 'zxy'))
+            except (KeyError, ValueError): code, text = 400, b''
+        self.send_response(code); self.send_header('Content-Type', mime); self.send_header('Content-Length', str(len(text))); self.end_headers(); self.wfile.write(text)
     def end_headers(self): self.send_header('Cache-Control', 'no-cache'); super().end_headers()
     def log_message(self, *a): pass
 
