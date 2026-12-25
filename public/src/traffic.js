@@ -26,8 +26,8 @@ const turnOf = (a, b) => atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b
 export function touch(ax, az, adx, adz, al, aw, bx, bz, bdx, bdz, bl, bw) { const x = bx - ax, z = bz - az, c = abs(adx * bdx + adz * bdz), s = abs(adx * bdz - adz * bdx); return abs(x * adx + z * adz) < al + bl * c + bw * s && abs(x * -adz + z * adx) < aw + bl * s + bw * c && abs(x * bdx + z * bdz) < bl + al * c + aw * s && abs(x * -bdz + z * bdx) < bw + al * s + aw * c; }
 
 export class Traffic {
-  constructor({ lengths, radius = 1000, limit = 2600, metres = [1, 1, 1, 1, 1], count = estimate(.8), lines = null, all = true, random = Math.random, seen = () => false }) {
-    Object.assign(this, { lengths, radius, limit, all, metres, count, random, seen, edges: new Map(), nodes: new Map(), signals: new Map(), grid: Array.from({ length: 65536 }, () => []), near: [], active: [], cars: [], level: .5, live: null, goals: {}, thin: 1, t: 0, tick: 0, gone: 0, born: 0, changes: 0, bumps: 0, nid: 0, trips: [], routes: null });
+  constructor({ fleet = null, lengths, radius = 1000, limit = 2600, metres = [1, 1, 1, 1, 1], count = estimate(.8), lines = null, all = true, random = Math.random, seen = () => false }) {
+    Object.assign(this, { fleet, lengths, radius, limit, all, metres, count, random, seen, edges: new Map(), nodes: new Map(), signals: new Map(), grid: Array.from({ length: 65536 }, () => []), near: [], active: [], cars: [], level: .5, live: null, goals: {}, thin: 1, t: 0, tick: 0, gone: 0, born: 0, changes: 0, bumps: 0, nid: 0, trips: [], routes: null });
     if (lines) this.learn(lines);
   }
   // ---- routes of buses and jeepneys, and roads closed to some vehicles (cities/routes.json, made by tools/routes.py) ----
@@ -268,10 +268,11 @@ export class Traffic {
     for (const k of COUNTED) for (let t = (this.goals[k] - n[k]) * 4; t > 0 && n[k] < this.goals[k]; t--) { const e = this.pick(k); if (this.spawn(e, e.a0 + this.random() * (e.stop - e.a0), k)) n[k]++; } this.cars = this.cars.filter(c => !c.dead); }
   spawn(e, s, k) {
     if (k === 'car' && this.random() < .22) k = 'van';
-    const l = this.lengths[k], t = k === 'motorcycle' ? e.L + floor(this.random() * e.nb) : k === 'jeepney' || k === 'tricycle' ? 0 : floor(this.random() * e.L), T = e.tracks[t]; if (s < e.a0 + l * .8 || s > e.stop - l * .2 - 1 || T.some(o => abs(o.s - s) < (o.l + l) / 2 + 2.5)) return null;
-    const p = this.at(e, s, this.lane(e, t), {}), wb = l * .6, c = { id: this.nid++, k, l, w: KIND[k][0], s, v: KMH[e.c] / 12, a: 0, f: KIND[k][2] * (.86 + this.random() * .14), path: new Float32Array(24), pn: 0, to: null, held: 0, honked: -99, first: 0, dw: 0, vw: 0, aim: 0, swerve: 0, x: p.x, y: p.y, z: p.z, g: p.g, dx: p.dx, dz: p.dz, rx: p.x - p.dx * wb, rz: p.z - p.dz * wb, r: [], go: null, in: null, clear: 0, want: -1, hold: 0, rest: 1 + this.random() * 4, wait: 0, halt: 0, see: 1e9, seeV: 0, eye: null, ind: 0, tint: this.random(), brake: false, block: false, cell: -1, lag: 0, n: this.nid };
+    // the model decides the true length and width; who may use expressways rides a big bike
+    const big = k === 'motorcycle' && this.random() < .02, M = big ? { m: 'big' } : this.fleet?.(k, this.random()), l = M?.l || this.lengths[k], t = k === 'motorcycle' ? e.L + floor(this.random() * e.nb) : k === 'jeepney' || k === 'tricycle' ? 0 : floor(this.random() * e.L), T = e.tracks[t]; if (s < e.a0 + l * .8 || s > e.stop - l * .2 - 1 || T.some(o => abs(o.s - s) < (o.l + l) / 2 + 2.5)) return null;
+    const p = this.at(e, s, this.lane(e, t), {}), wb = l * .6, c = { id: this.nid++, k, l, m: M?.m || k, w: M?.w || KIND[k][0], s, v: KMH[e.c] / 12, a: 0, f: KIND[k][2] * (.86 + this.random() * .14), path: new Float32Array(24), pn: 0, to: null, held: 0, honked: -99, first: 0, dw: 0, vw: 0, aim: 0, swerve: 0, x: p.x, y: p.y, z: p.z, g: p.g, dx: p.dx, dz: p.dz, rx: p.x - p.dx * wb, rz: p.z - p.dz * wb, r: [], go: null, in: null, clear: 0, want: -1, hold: 0, rest: 1 + this.random() * 4, wait: 0, halt: 0, see: 1e9, seeV: 0, eye: null, ind: 0, tint: this.random(), brake: false, block: false, cell: -1, lag: 0, n: this.nid };
     if (this.hits(c, (c.x + c.rx) / 2, c.y, (c.z + c.rz) / 2, c.dx, c.dz, .4)) return null;
-    if (k === 'motorcycle') c.big = this.random() < .02; if (e.lines?.[k]) { c.line = e.lines[k][floor(this.random() * e.lines[k].length)]; c.leg = c.line.at.get(e.key)[0]; }
+    if (big) c.big = true; if (e.lines?.[k]) { c.line = e.lines[k][floor(this.random() * e.lines[k].length)]; c.leg = c.line.at.get(e.key)[0]; }
     this.put(c, e, t); this.file(c); this.cars.push(c); this.born++; return c;
   }
   fill(e) { for (const k of COUNTED) for (let n = floor(this.share(e, k) / this.thin + this.random()); n > 0; n--) for (let i = 0; i < 3 && !this.spawn(e, e.a0 + this.random() * (e.stop - e.a0), k); i++); }

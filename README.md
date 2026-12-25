@@ -67,6 +67,15 @@ Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
 - `public/cities/population.json` holds the 2024 census per city (Proclamation 973, as of 1 July 2024). Typed numbers stay in
   that browser and change how many people walk in that city.
 
+## Vehicle models
+
+- `public/src/fleet.js` lists which models drive around, with their real length and width (also used for collisions) and how often
+  each appears. To make one more common, raise its number.
+- The numbers are units sold in the Philippines in 2025 where published: Toyota and Mitsubishi per model, and the Ford Everest. Ranger,
+  Navara, Ertiga, City, both BYDs and all motorcycles are estimates. Sales are not the same as cars on the road, which are often older.
+- `public/src/cars.js` (`SPEC`) and `public/src/figures.js` (`BIKES`) hold the shapes: sizes are real where found, wheelbases of some
+  motorcycles are estimates, lamps, grilles and lines are approximate, and there are no badges.
+
 ## Railways
 
 - Lines cross city borders, so they are one shared layer: `tools/rail.py` writes `public/cities/rail.json`, `public/src/rail.js`

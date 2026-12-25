@@ -64,8 +64,8 @@ export const ARM = [2, 1].map(q => { const m = [4, 6, 10][q]; return mergeGeomet
 export const PEOPLE = WHO.map(w => [person(2, w), person(1, w), person(0, { ...w, bag: w.bag === 'back' ? 'back' : '' })]);
 
 // ---------- motorcycles ----------
-const wheelAt = (x, r, w, q, z = 0) => { const o = { rig: 5, px: x, py: r }, n = [8, 14, 24][q], G = [], P = [], I = [], s = [4, 5, 8][q]; for (let i = 0; i < n; i++) for (let j = 0; j < s; j++) { const a = i / n * 2 * PI, b = j / s * 2 * PI, R = r - w + cos(b) * w; P.push(x + cos(a) * R, r + sin(a) * R, z + sin(b) * w); const c = ((i + 1) % n) * s, d = (j + 1) % s; I.push(i * s + j, i * s + d, c + j, c + j, i * s + d, c + d); } G.push(finish(P, I, { c: '#131314', ...o }));
-  G.push(tube([[x, r, z - .055, .05], [x, r, z + .055, .05]], max(6, s), { c: '#5b5f63', ...o })); if (q) for (let i = 0; i < 5; i++) { const a = i / 5 * 2 * PI; G.push(tube([[x + cos(a) * .04, r + sin(a) * .04, z, .02, .014], [x + cos(a) * (r - w * 1.8), r + sin(a) * (r - w * 1.8), z, .015, .011]], 4, { c: '#8f9498', ...o })); } if (q === 2) G.push(tube([[x, r, z - .05, .095], [x, r, z - .044, .095]], 16, { c: '#a9adb0', close: 0, ...o })); return G; };
+const wheelAt = (x, r, w, q, z = 0, rim = '#8f9498', wire = false) => { const o = { rig: 5, px: x, py: r }, n = [8, 14, 24][q], G = [], P = [], I = [], s = [4, 5, 8][q]; for (let i = 0; i < n; i++) for (let j = 0; j < s; j++) { const a = i / n * 2 * PI, b = j / s * 2 * PI, R = r - w + cos(b) * w; P.push(x + cos(a) * R, r + sin(a) * R, z + sin(b) * w); const c = ((i + 1) % n) * s, d = (j + 1) % s; I.push(i * s + j, i * s + d, c + j, c + j, i * s + d, c + d); } G.push(finish(P, I, { c: '#131314', ...o }));
+  G.push(tube([[x, r, z - .055, .05], [x, r, z + .055, .05]], max(6, s), { c: '#5b5f63', ...o })); if (wire) G.push(tube([[x, r, z - .012, r - w * 1.75], [x, r, z + .012, r - w * 1.75]], n, { c: '#a9adb0', close: 0, ...o }), tube([[x, r, z - .016, r - w * 2.5], [x, r, z + .016, r - w * 2.5]], n, { c: '#2b2d30', close: 0, ...o })); if (q) for (let i = 0, m = wire ? 9 : 5; i < m; i++) { const a = i / m * 2 * PI; G.push(tube([[x + cos(a) * .04, r + sin(a) * .04, z, wire ? .007 : .02, wire ? .02 : .014], [x + cos(a) * (r - w * 1.8), r + sin(a) * (r - w * 1.8), z, wire ? .005 : .015, wire ? .02 : .011]], 4, { c: rim, ...o })); } if (q === 2) G.push(tube([[x, r, z - .05, .095], [x, r, z - .044, .095]], 16, { c: '#a9adb0', close: 0, ...o })); return G; };
 function rider(q, { x = 0, back = false, z0 = 0 }) { // seated, hands on the bars; at a stop the left foot goes down to the road
   const G = [], n = [5, 8, 14][q], m = [4, 6, 10][q], add = g => G.push(g), t = L => L.map(p => [p[0] + x, p[1], p[2] + z0, ...p.slice(3)]), up = back ? .06 : 0, lean = back ? -.03 : 0;
   add(tube(t([[-.17, .76 + up, 0, .13, .165], [-.15, .86 + up, 0, .125, .16], [-.11, 1.0 + up, 0, .115, .155], [-.06 + lean, 1.14 + up, 0, .122, .178], [-.02 + lean, 1.24 + up, 0, .108, .19], [0 + lean, 1.3 + up, 0, .08, .15], [.012 + lean, 1.345 + up, 0, .05, .06]].filter((_, i) => q || i % 2 === 0)), n, { slot: TOP, close: .15 }));
@@ -78,29 +78,76 @@ function rider(q, { x = 0, back = false, z0 = 0 }) { // seated, hands on the bar
     add(tube(leg(Kn, An), m, { slot: LEGS, to: down && leg(K2, A2) })); add(tube(foot(An), m, { c: '#1d1c1c', to: down && foot([A2[0], .1, A2[2]]) })); }
   return G;
 }
-function scooter(q, z = 0) { // an underbone scooter, the commonest kind in Manila
-  const m = [4, 6, 12][q], G = [], add = g => G.push(g), P = { slot: PAINT }, D = { c: '#1b1c1e' }, M = { c: '#8d9195' }, t = L => L.map(p => [p[0], p[1], p[2] + z, ...p.slice(3)]);
-  G.push(...wheelAt(.63, .285, .05, q, z), ...wheelAt(-.62, .285, .056, q, z));
-  add(tube(t([[.42, .62, 0, .07, .1], [.46, .74, 0, .085, .155], [.44, .88, 0, .08, .15], [.39, .99, 0, .055, .11]]), m, P));                             // head fairing
-  add(tube(t([[.44, .74, 0, .045, .19], [.36, .56, 0, .04, .185], [.28, .38, 0, .035, .15], [.2, .3, 0, .03, .11]]), m, P));                              // leg shield
-  add(tube(t([[.34, .3, 0, .035, .12], [.1, .28, 0, .045, .14], [-.12, .32, 0, .06, .13]]), m, D));                                                        // floor
-  add(tube(t([[-.02, .4, 0, .07, .09], [-.16, .54, 0, .12, .14], [-.4, .62, 0, .11, .15], [-.68, .7, 0, .07, .11], [-.88, .77, 0, .03, .055]]), m, P));    // body
-  add(tube(t([[.06, .69, 0, .025, .07], [-.08, .715, 0, .05, .115], [-.34, .735, 0, .055, .13], [-.52, .79, 0, .05, .12], [-.74, .815, 0, .03, .08]]), m, { c: '#17171a' })); // seat
-  add(tube(t([[.45, .56, 0, .06, .075], [.6, .592, 0, .022, .072], [.72, .56, 0, .016, .068], [.84, .49, 0, .008, .055]]), m, P));                         // front mudguard
-  add(tube(t([[-.55, .575, 0, .03, .07], [-.76, .57, 0, .02, .075], [-.9, .47, 0, .01, .07]]), m, D));                                                      // rear mudguard
-  add(tube(t([[-.02, .3, 0, .1, .1], [-.3, .33, .05, .11, .1], [-.6, .29, .085, .06, .035]]), m, { c: '#3c3f43' }));                                       // engine and swing arm
-  if (q) { for (const s of [-1, 1]) { add(tube(t([[.47, .72, s * .085, .02], [.63, .285, s * .085, .022]]), 6, M)); add(tube(t([[.39, 1.02, s * .02, .016], [.39, 1.05, s * .16, .015], [.365, 1.035, s * .24, .02], [.35, 1.03, s * .36, .021]]), 6, D)); add(tube(t([[.38, 1.05, s * .22, .007], [.36, 1.18, s * .27, .006], [.36, 1.2, s * .3, .006]]), 4, D)); add(tube(t([[.35, 1.205, s * .32, .045, .06], [.366, 1.21, s * .32, .04, .055]].map(p => p)), 8, D)); add(ball(.5, .8, s * .125 + z, .035, .03, .028, 6, { c: '#d98a1f' })); add(ball(-.86, .73, s * .085 + z, .035, .02, .022, 6, { c: '#d98a1f' })); add(tube(t([[-.42, .64, s * .125, .02], [-.52, .32, s * .125, .024]]), 6, { c: '#c23a2a' })); }
-    add(ball(.525, .87, z, .05, .058, .085, 10, { c: '#eef2f4' })); add(tube(t([[.4, 1, 0, .035, .09], [.36, 1.045, 0, .012, .07]]), 8, D)); add(ball(-.885, .765, z, .028, .032, .06, 8, { c: '#a31712' }));
-    add(tube(t([[-.05, .24, .13, .02], [-.28, .22, .15, .022], [-.42, .28, .16, .045], [-.82, .4, .165, .05], [-.84, .405, .165, .03]]), 8, { c: '#4a4d50' })); add(tube(t([[-.5, .325, .165, .054], [-.74, .385, .167, .056]]), 8, M));
-    add(box(.012, .13, .2, -.93, .56, z, { c: '#e9e7de' }, .35)); if (q === 2) add(tube(t([[-.5, .8, .13, .012], [-.8, .85, .12, .012], [-.86, .85, 0, .012], [-.8, .85, -.12, .012], [-.5, .8, -.13, .012]]), 6, M)); } else add(tube(t([[.38, 1.03, -.34, .02], [.38, 1.03, .34, .02]]), 4, D));
-  return G;
+// The commonest motorcycles here, by shape and wheelbase and without badges. f, b: wheel positions, r wheel radius, tw half the tyre's width,
+// w: how wide the front is, tail: how far the tail rises, tunnel: a high spine instead of a flat floor, screen: height of the windscreen
+export const BIKES = {
+  click: { f: .645, b: -.635, r: .285, tw: .046, w: 1, tail: .04, lamp: 'vee', rim: '#2b2d30' },
+  beat: { f: .63, b: -.626, r: .27, tw: .044, w: .93, tail: 0, lamp: 'low', rim: '#8f9498' },
+  mio: { f: .632, b: -.628, r: .275, tw: .043, w: .9, tail: .02, lamp: 'apron', rim: '#2b2d30' },
+  nmax: { f: .675, b: -.665, r: .275, tw: .062, w: 1.22, tail: .03, lamp: 'wide', tunnel: true, screen: .2, rim: '#8f9498' },
+  aerox: { f: .68, b: -.67, r: .285, tw: .066, w: 1.12, tail: .09, lamp: 'twin', tunnel: true, screen: .09, rim: '#b98a2f' },
+  raider: { bone: 'under', f: .65, b: -.63, r: .295, tw: .042, tail: .07, rim: '#2b2d30' },
+  tmx: { bone: 'tank', f: .62, b: -.6, r: .3, tw: .042, lamp: 'square', wire: true, rim: '#a9adb0' },
+  barako: { bone: 'tank', f: .63, b: -.61, r: .305, tw: .046, lamp: 'round', wire: true, rim: '#a9adb0', big: 1.12 },
+  big: { bone: 'tank', f: .7, b: -.7, r: .315, tw: .075, lamp: 'round', rim: '#2b2d30', big: 1.35, naked: true },
+};
+// brightest point of the lamps, front x and height, back x and height
+export const GLOWS = { click: [.565, .87, -.9, .8], beat: [.565, .76, -.89, .755], mio: [.56, .74, -.89, .775], nmax: [.6, .83, -.94, .79], aerox: [.59, .82, -.92, .85], raider: [.565, .87, -.86, .83], tmx: [.61, .88, -.86, .71], barako: [.63, .89, -.87, .71], big: [.67, .9, -.88, .78] };
+const LIGHT = { c: '#eef2f4' }, REDL = { c: '#a31712' }, AMBR = { c: '#d98a1f' }, MET = { c: '#8d9195' }, CHR = { c: '#c4c8ca' }, BLK = { c: '#1b1c1e' };
+function moto(q, k, z = 0) {
+  const S = BIKES[k], m = [4, 6, 12][q], G = [], add = (L, o, n = m) => G.push(tube(L.map(p => [p[0], p[1], p[2] + z, ...p.slice(3)]), n, o)), spot = (x, y, u, a, b, c, o, n = 8) => G.push(ball(x, y, u + z, a, b, c, n, o)), P = { slot: PAINT }, D = BLK, two = f => { for (const s of [-1, 1]) f(s); };
+  G.push(...wheelAt(S.f, S.r, S.tw, q, z, S.rim, S.wire), ...wheelAt(S.b, S.r, S.tw * 1.12, q, z, S.rim, S.wire));
+  // handlebar, mirrors and fork are where the rider's hands expect them
+  const bar = (x, y) => { if (!q) return add([[.38, 1.03, -.34, .02], [.38, 1.03, .34, .02]], D, 4); two(s => { add([[x, y, s * .02, .016], [.39, 1.05, s * .16, .015], [.365, 1.035, s * .24, .02], [.35, 1.03, s * .36, .021]], D, 6); add([[.38, 1.05, s * .22, .007], [.36, 1.18, s * .27, .006], [.36, 1.2, s * .3, .006]], D, 4); if (S.wire) spot(.355, 1.215, s * .32, .012, .05, .05, D); else add([[.35, 1.205, s * .32, .04, .06], [.366, 1.21, s * .32, .035, .055]], D, 8); if (q > 1) add([[.4, 1.045, s * .2, .006], [.42, 1.025, s * .33, .006]], MET, 4); }); };
+  const plate = (x, y) => q && G.push(box(.012, .13, .2, x, y, z, { c: '#e9e7de' }, .35));
+  if (!S.bone) { // scooters
+    const w = S.w, t = S.tail, n = S.f - .63; bar(.39, 1.02);
+    add([[.42 + n, .6, 0, .07, .1 * w], [.47 + n, .74, 0, .085, .155 * w], [.45 + n, .87, 0, .08, .15 * w], [.39, .985, 0, .055, .11 * w]], P);
+    add([[.44, .76, 0, .045, .19 * w], [.36, .56, 0, .04, .19 * w], [.28, .38, 0, .035, .155 * w], [.2, .28, 0, .03, .115 * w]], P);
+    if (S.tunnel) { add([[.36, .56, 0, .1, .11], [.16, .5, 0, .13, .115], [-.04, .54, 0, .15, .13]], P); two(s => add([[.36, .32, s * .13, .03, .06], [.12, .285, s * .16, .028, .07], [-.12, .32, s * .16, .035, .06]], D)); } else add([[.34, .3, 0, .035, .125], [.1, .28, 0, .045, .145], [-.12, .32, 0, .06, .135]], D);
+    add([[-.02, .42, 0, .07, .09 * w], [-.16, .54, 0, .12, .145 * w], [-.4, .62 + t * .3, 0, .11, .15 * w], [-.68, .7 + t * .8, 0, .065, .11 * w], [-.87 - n, .765 + t, 0, .026, .055]], P);
+    add([[.06, .69, 0, .025, .07], [-.08, .715, 0, .05, .115 * w], [-.34, .735, 0, .055, .135 * w], [-.52, .79 + t * .4, 0, .05, .12 * w], [-.74, .82 + t * .8, 0, .026, .08]], { c: '#17171a' });
+    add([[.45 + n, .56, 0, .06, .07 + S.tw * .2], [S.f - .03, S.r * 2 + .022, 0, .022, .03 + S.tw], [S.f + .1, S.r * 1.97, 0, .016, .025 + S.tw], [S.f + .21, S.r * 1.7, 0, .008, .012 + S.tw]], P);
+    add([[-.55, .575, 0, .03, .07], [-.76, .565, 0, .02, .075], [S.b - .29, .46, 0, .01, .07]], D);
+    add([[-.02, .3, 0, .1, .1], [-.3, .33, .05, .11, .1], [S.b + .02, S.r + .01, .085, .06, .035]], { c: '#3c3f43' });
+    if (!q) { spot(.52 + n, .82, 0, .05, .05, .1, LIGHT, 5); return G; }
+    two(s => { add([[.47 + n, .72, s * .085, .02], [S.f, S.r, s * (.065 + S.tw * .4), .022]], MET, 6); add([[-.44, .64, s * .125, .02], [S.b + .1, .32, s * .125, .024]], { c: S.tunnel ? '#c9a13a' : '#c23a2a' }, 6); add([[-.1, .5, s * .13 * w, .02, .012], [-.4, .57 + t * .3, s * .152 * w, .03, .012], [-.7, .68 + t * .7, s * .108 * w, .015, .01]], D, 6);
+      if (S.lamp === 'vee') { add([[.545 + n, .855, s * .02, .03, .03], [.5 + n, .885, s * .1, .026, .04], [.44 + n, .91, s * .145, .01, .02]], LIGHT, 8); spot(.5 + n, .7, s * .12, .03, .045, .02, AMBR, 6); }
+      if (S.lamp === 'low') spot(.485, .8, s * .118, .03, .028, .03, AMBR, 6);
+      if (S.lamp === 'apron') { add([[.545, .735, s * .015, .035, .03], [.5, .79, s * .095, .022, .03]], LIGHT, 8); spot(.47, .87, s * .115, .03, .024, .035, AMBR, 6); }
+      if (S.lamp === 'wide') { add([[.575, .8, s * .035, .035, .035], [.55, .83, s * .12, .035, .04], [.47, .87, s * .185, .012, .02]], LIGHT, 8); spot(.52, .74, s * .15, .03, .02, .035, AMBR, 6); }
+      if (S.lamp === 'twin') { add([[.575, .8, s * .035, .022, .03], [.54, .845, s * .13, .026, .035], [.48, .88, s * .165, .01, .015]], LIGHT, 8); add([[.52, .64, s * .12, .03, .015], [.42, .5, s * .19, .04, .015], [.3, .4, s * .17, .015, .012]], D, 6); }
+      spot(-.84 - n, .735 + t, s * .085, .03, .018, .025, AMBR, 6); });
+    if (S.lamp === 'low') spot(.525, .755, 0, .045, .055, .1, LIGHT, 10);
+    if (S.screen) add([[.46 + n, .93, 0, .012, .14 * w], [.4 + n, .97 + S.screen * .6, 0, .01, .12 * w], [.36 + n, .97 + S.screen, 0, .008, .07 * w]], { c: '#38444c' }, 8); add([[.4, 1, 0, .035, .09], [.36, 1.045, 0, .012, .07]], D, 8);
+    spot(-.87 - n, .755 + t, 0, .032, .032, .07 * w, REDL); add([[-.05, .24, .13, .02], [-.28, .22, .15, .022], [-.42, .28, .165, .045], [-.8, .4, .17, .052], [-.83, .405, .17, .03]], { c: '#4a4d50' }, 8); add([[-.5, .325, .17, .055], [-.72, .385, .172, .057]], MET, 8); plate(S.b - .31, .55);
+    if (q === 2 && !(S.lamp === 'twin')) add([[-.52, .8 + t, .13, .012], [-.78, .85 + t, .12, .012], [-.84, .85 + t, 0, .012], [-.78, .85 + t, -.12, .012], [-.52, .8 + t, -.13, .012]], MET, 6); return G;
+  }
+  const f = S.f, B = S.big || 1, under = S.bone === 'under'; bar(.4, 1.03);
+  // fork, front mudguard, engine with fins, frame and swing arm
+  two(s => q && add([[.41, .98, s * .075, .02], [f, S.r, s * (.06 + S.tw * .4), .021]], under ? { c: '#2b2d30' } : CHR, 6));
+  { const A = []; for (let i = 0; i < 6; i++) { const a = .5 + i * .42; A.push([f + cos(a) * (S.r + .03), S.r + sin(a) * (S.r + .03), 0, .008, .035 + S.tw]); } add(A, under || S.naked ? P : CHR); }
+  add([[.2, .3, 0, .09, .1 * B], [.02, .32, 0, .13, .12 * B], [-.16, .33, 0, .1, .1 * B]], { c: '#4a4d50' }); add([[.13, .4, 0, .075 * B, .075], [.17, .6, 0, .065 * B, .07]], MET); if (q) { for (let i = 0; i < (q > 1 ? 5 : 2); i++) add([[.135 + i * .008, .43 + i * .035, 0, .088 * B, .09], [.137 + i * .008, .44 + i * .035, 0, .088 * B, .09]], { c: '#6b7075' }, 8); two(s => { add([[-.12, .33, s * .08, .025], [S.b, S.r, s * .09, .022]], D, 6); add([[-.42, .64, s * .125, .02], [S.b + .02, S.r + .05, s * .125, .024]], under ? { c: '#c23a2a' } : CHR, 6); }); add([[.36, .86, 0, .03], [.3, .55, 0, .022], [.22, .3, 0, .02]], D, 6); }
+  if (under) { // a slim sport underbone with an upswept tail
+    add([[.44, .74, 0, .05, .08], [.47, .85, 0, .075, .125], [.4, .97, 0, .05, .1]], P); add([[.42, .76, 0, .1, .1], [.2, .62, 0, .1, .1], [-.04, .6, 0, .1, .11], [-.35, .66, 0, .085, .12], [-.65, .76, 0, .05, .085], [-.84, .83, 0, .018, .035]], P);
+    add([[.1, .69, 0, .025, .06], [-.08, .72, 0, .045, .1], [-.34, .745, 0, .045, .115], [-.52, .81, 0, .035, .1], [-.74, .855, 0, .018, .06]], { c: '#17171a' }); add([[-.5, .63, 0, .02, .055], [-.8, .7, 0, .012, .05], [-.96, .56, 0, .008, .05]], D);
+  } else { // tank, long flat seat, side covers, rear mudguard and rack
+    add([[.34, .84, 0, .07, .075 * B], [.24, .84, 0, .115, .125 * B], [.06, .815, 0, .1, .12 * B], [-.04, .77, 0, .045, .08]], P); add([[.0, .765, 0, .04, .1], [-.2, .765, 0, .045, .125], [-.5, .785, 0, .05, .125], [-.74, .8 + (S.naked ? .04 : 0), 0, .03, .095]], { c: '#17171a' }); add([[-.1, .56, 0, .085, .105], [-.3, .58, 0, .09, .115], [-.42, .62, 0, .04, .1]], P);
+    add([[-.36, .68, 0, .03, .09], [-.66, .7, 0, .02, .085], [-.84, .62, 0, .01, .08], [-.92, .5, 0, .008, .075]], S.naked ? D : P); }
+  if (!q) { spot(.52, .88, 0, .06, .06, .08, LIGHT, 5); return G; }
+  if (under) { two(s => add([[.545, .84, s * .015, .035, .02], [.49, .89, s * .09, .015, .025]], LIGHT, 8)); spot(-.83, .82, 0, .03, .022, .05, REDL); }
+  else { const x = GLOWS[k][0]; if (S.lamp === 'square') { G.push(box(.1, .14, .18, x - .06, .88, z, D), box(.02, .11, .15, x - .005, .88, z, LIGHT)); } else { add([[x - .15, .89, 0, .05], [x - .08, .89, 0, .088 * B], [x - .01, .89, 0, .092 * B]], S.naked ? D : CHR, 12); spot(x + .012, .89, 0, .022, .085 * B, .085 * B, LIGHT, 12); } two(s => spot(x - .1, 1.0, s * .05, .03, .035, .035, D, 8)); G.push(box(.04, .06, .12, GLOWS[k][2] + .025, .71 + (S.naked ? .07 : 0), z, REDL)); if (!S.naked) { two(s => add([[-.56, .82, s * .1, .01], [-.92, .84, s * .1, .01]], CHR, 5)); if (q > 1) for (const u of [-.62, -.72, -.82, -.92]) add([[u, .845, -.1, .008], [u, .845, .1, .008]], CHR, 4); } two(s => add([[.14, .84, s * .125 * B, .05, .008], [.26, .85, s * .12 * B, .04, .008]], CHR, 6)); }
+  two(s => { spot(.46, .84, s * .15, .03, .025, .03, AMBR, 6); spot(-.78, .73, s * .13, .03, .022, .026, AMBR, 6); });
+  add([[.24, .5, .05, .02], [.26, .3, .09, .022], [.05, .2, .12, .022], [-.35, .25, .14, .034], [-.85, under ? .42 : .32, .15, .042], [-.88, under ? .425 : .325, .15, .025]], CHR, 8); if (S.naked) add([[.3, .62, 0, .03, .15], [.27, .42, 0, .03, .14]], D, 6); plate(-.93, .52); return G;
 }
-const crate = q => [box(.44, .42, .44, -.72, 1.07, 0, { slot: PAINT }), box(.46, .05, .46, -.72, 1.3, 0, { slot: PAINT }), ...(q ? [box(.445, .05, .445, -.72, 1.1, 0, { c: '#f2f0ea' })] : [])];
-export const RIDES = [q => [...scooter(q), ...rider(q, {})], q => [...scooter(q), ...rider(q, {}), ...rider(q, { x: -.36, back: true })], q => [...scooter(q), ...rider(q, {}), ...crate(q)]].map(f => [2, 1, 0].map(q => mergeGeometries(f(q))));
-// a tricycle: the same motorcycle on the left with a covered sidecar on the right
-export const TRIKE = [2, 1, 0].map(q => { const n = [5, 8, 12][q], z = .4, W = .78, P = { slot: PAINT }, S = { c: '#c4c8ca' }, D = { c: '#1f2023' }, G = [...scooter(q, -.52), ...rider(q, { z0: -.52 }), ...wheelAt(-.28, .24, .05, q, .83)];
+export const MOTOS = Object.fromEntries(Object.keys(BIKES).map(k => [k, [2, 1, 0].map(q => mergeGeometries(moto(q, k)))]));
+// who sits on them: alone, with a passenger, or with a delivery box
+const crate = q => [box(.44, .42, .44, -.72, 1.08, 0, { slot: PAINT }), box(.46, .05, .46, -.72, 1.31, 0, { slot: PAINT }), ...(q ? [box(.445, .05, .445, -.72, 1.11, 0, { c: '#f2f0ea' })] : [])];
+export const RIDERS = [q => rider(q, {}), q => [...rider(q, {}), ...rider(q, { x: -.36, back: true })], q => [...rider(q, {}), ...crate(q)]].map(f => [2, 1, 0].map(q => mergeGeometries(f(q))));
+// tricycles: a working motorcycle on the left with a covered sidecar on the right
+export const TRIKES = Object.fromEntries(['tmx', 'barako'].map(k => [k, [2, 1, 0].map(q => { const n = [5, 8, 12][q], z = .4, W = .78, P = { slot: PAINT }, S = { c: '#c4c8ca' }, D = { c: '#1f2023' }, G = [...moto(q, k, -.52), ...rider(q, { z0: -.52 }), ...wheelAt(-.28, .24, .05, q, .83)];
   G.push(tube([[.86, .52, z, .1, W * .3], [.74, .5, z, .19, W * .44], [.3, .5, z, .23, W * .5], [-.5, .5, z, .23, W * .5], [-.72, .52, z, .2, W * .48]], max(6, n), P), box(.5, .1, W * .86, -.35, .66, z, D), box(.09, .5, W * .86, -.64, .92, z, D), box(1.62, .05, 1.62, -.06, 1.72, .06, P), box(1.5, .05, 1.48, -.06, 1.765, .06, P), box(.03, .62, W * .86, .66, 1.3, z, { c: '#6f8796' }, .16), box(1.66, .09, .03, -.06, 1.68, .87, S));
-  if (q) { for (const [x, u] of [[.7, z + W * .46], [-.7, z + W * .46], [-.7, z - W * .44], [.62, z - W * .44]]) G.push(tube([[x, .6, u, .018], [x * .98, 1.7, u, .018]], 5, S)); G.push(tube([[.1, .42, -.5, .02], [.1, .4, .3, .02]], 5, S), tube([[-.5, .42, -.45, .02], [-.5, .4, .3, .02]], 5, S), ball(.9, .62, z, .04, .06, .06, 8, { c: '#eef2f4' })); } return mergeGeometries(G); });
+  if (q) { for (const [x, u] of [[.7, z + W * .46], [-.7, z + W * .46], [-.7, z - W * .44], [.62, z - W * .44]]) G.push(tube([[x, .6, u, .018], [x * .98, 1.7, u, .018]], 5, S)); G.push(tube([[.1, .42, -.5, .02], [.1, .4, .3, .02]], 5, S), tube([[-.5, .42, -.45, .02], [-.5, .4, .3, .02]], 5, S), ball(.9, .62, z, .04, .06, .06, 8, { c: '#eef2f4' })); } return mergeGeometries(G); })]));
 
 // ---------- drawing them ----------
 // per copy: dye = paint, top, trousers and skin as one number each; gait = step or wheel angle, stride, standing still or foot down, hat
@@ -124,5 +171,5 @@ export function figureMaterial(fade, { walks = false, cut = false, sky = null } 
 export function shadowMaterial(sunD, fade, walks) { const m = new THREE.ShadowMaterial({ color: '#000', transparent: true, opacity: .5, depthWrite: false, side: THREE.DoubleSide, stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilZPass: THREE.IncrementStencilOp, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }); if (walks) m.defines = { WALKS: 1 };
   m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <logdepthbuf_fragment>', '#include <clipping_planes_fragment>').replace('( 1.0 - getShadowMask() )', 'getShadowMask()'); fade(s, false); s.uniforms.sunD = sunD; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 sunD;\n' + HEAD).replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);').replace('#include <begin_vertex>', 'vec3 nn=vec3(0.,1.,0.), transformed=position; pose(transformed,nn);')
     .replace('#include <project_vertex>', 'vec4 flat_=modelMatrix*instanceMatrix*vec4(transformed,1.); { float g=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).y+.012, h=max(0.,flat_.y-g); flat_.xz-=sunD.xz/max(.25,sunD.y)*h; flat_.y=g; } vec4 mvPosition=viewMatrix*flat_; gl_Position=projectionMatrix*mvPosition;').replace('#include <worldpos_vertex>', 'vec4 worldPosition=flat_;'); }; return m; }
-export const tris = () => ({ people: PEOPLE.map(p => p.map(g => round(g.index.count / 3))), rides: RIDES.map(p => p.map(g => round(g.index.count / 3))), trike: TRIKE.map(g => round(g.index.count / 3)) });
+export const tris = () => Object.fromEntries(Object.entries({ ...MOTOS, ...TRIKES }).map(([k, L]) => [k, L.map(g => round(g.index.count / 3))]));
 export { ball, box, finish, tube, PAINT, TOP, LEGS };
