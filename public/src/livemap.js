@@ -1,10 +1,12 @@
 // Shows TomTom's live traffic: coloured roads from afar, a coloured strip on the asphalt closer by, signs for closures and
-// accidents, and a panel with the state of the whole metro. live.js reads the data; without a key nothing here appears.
+// accidents, and a panel with the state of the whole metro. live.js reads the data. The key is on the server (serve.py), or a
+// visitor types their own (ownkey.js); without either, only the box to type one appears.
 import * as THREE from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { Live, readTile, readIncidents, tilesAt } from './live.js';
+import * as own from './ownkey.js';
 import { hypot, max, min, round } from './maths.js';
 // share of the clear-road speed: colour, line width in pixels
 const STATE = [['Moving freely', .85, '#2f9e63', 1.8], ['A little slow', .65, '#e8b02c', 2.4], ['Slow', .4, '#e4632b', 3.2], ['Jammed', -1, '#a3161c', 4.2], ['Closed', null, '#30343a', 3.4]];
@@ -15,17 +17,29 @@ export class LiveMap {
     scene.add(this.group); this.group.add(this.far); this.wire = STATE.map(([, , color, linewidth]) => new LineMaterial({ color, linewidth, depthTest: false, depthWrite: false, transparent: true, opacity: .92, toneMapped: false })); this.lines = [];
     this.strip = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .5, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, side: THREE.DoubleSide })); this.strip.frustumCulled = false; this.strip.renderOrder = 1; this.group.add(this.strip);
     const [x0, y0, x1, y1] = box; this.metro = tilesAt((x0 + x1) / 2, -(y0 + y1) / 2, max(x1 - x0, y1 - y0) / 2, 12).filter(t => this.touches(t));
-    fetch('live/status').then(r => r.ok ? r.json() : {}).then(s => { this.on = !!s.on; for (const id of ['live', 'jam', 'ttcr']) $(id).hidden = !this.on; if (this.on) $('fleet').open = false; }).catch(() => {});
+    this.key = ''; this.turn = 0; fetch('live/status').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(s => { if (s.on) return this.switch(true); $('own').hidden = false; this.key = own.saved(); this.switch(!!this.key); });
+    $('ownform').onsubmit = e => { e.preventDefault(); this.try($('ownkey').value.trim()); }; $('ownoff').onclick = () => { own.forget(); this.off('Your key was removed from this browser.'); };
     $('jam').onclick = () => { this.show = !this.show; $('jam').setAttribute('aria-pressed', this.show); this.stripAt = ''; };
   }
+  switch(on) { this.on = on; for (const id of ['live', 'jam', 'ttcr']) $(id).hidden = !on; if (on) $('fleet').open = false; $('ownform').hidden = !!this.key; $('ownoff').hidden = !this.key; $('ownname').textContent = this.key ? 'Your TomTom key' : 'Live traffic'; $('ownis').textContent = this.key ? 'in use' : 'with your own key'; }
+  off(why) { // back to typical traffic; answers still on their way are ignored
+    this.turn++; this.key = ''; this.busy = 0; this.asking = false; this.asked.clear(); this.incAt = -1e9; this.stop = 0; for (const k of [...this.live.sets.keys()]) this.live.drop(k); this.incidents = []; this.signs = []; this.sync([]); this.shown = null; this.stale = false; this.stripAt = ''; for (const l of this.lines) { this.far.remove(l); l.geometry.dispose(); } this.lines = []; this.flow.live = null; this.group.visible = false; this.switch(false); $('ownsaid').textContent = why; this.changed();
+  }
+  async try(key) { // one request tells whether TomTom takes the key; only then is it kept
+    if (!key) { $('ownsaid').textContent = 'Paste your key first.'; return; } if (!/^[\w-]{16,64}$/.test(key)) { $('ownsaid').textContent = 'That does not look like a TomTom key. Copy it again, without spaces.'; return; }
+    $('ownsaid').textContent = 'Asking TomTom…'; let r; try { r = await own.ask('tile', own.tileAt(key, 'relative', this.metro[0])); } catch { $('ownsaid').textContent = 'TomTom could not be reached. Check your connection, and the key.'; return; }
+    if (!r.ok) { $('ownsaid').textContent = r.status === 429 ? 'The free allowance for today is used up. Try again tomorrow.' : [400, 401, 403].includes(r.status) ? 'TomTom refused this key. Check it in your TomTom dashboard.' : 'TomTom did not answer. Try again in a minute.'; return; }
+    $('ownkey').value = ''; const kept = own.keep(key); this.key = key; this.turn++; this.switch(true); $('own').open = !kept; $('live').open = true; $('ownsaid').textContent = kept ? 'Your key is saved in this browser.' : 'Your key works, but this browser does not save it. It is gone after a reload.';
+  }
+  get(kind, q) { return kind === 'incidents' ? this.key ? own.ask('incidents', own.incidentsAt(this.key)) : fetch('live/incidents') : this.key ? own.ask('tile', own.tileAt(this.key, kind, q)) : fetch(`live/tile?type=${kind}&z=${q[0]}&x=${q[1]}&y=${q[2]}`); }
   touches([z, i, j]) { const n = 2 ** z, X = a => ((i + a) / n * 360 - 180 - 121.04) * 107757, Y = b => (Math.atan(Math.sinh(Math.PI * (1 - 2 * (j + b) / n))) * 180 / Math.PI - 14.57) * 110631; for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) if (this.covered(X((a + .5) / 12), Y((b + .5) / 12))) return true; return false; }
   get ready() { return this.on && this.live.sets.size > 0; }
-  // ask for what is missing or older than 3 minutes, three at a time; roads near the camera first
+  // ask for what is missing or older than 3 minutes, six at a time; roads near the camera first
   fetch(x, z, near) {
-    const t = Date.now(); if (t < this.stop) return; const want = []; if (near) for (const q of tilesAt(x, z, this.radius, 13)) want.push(['absolute', q], ['relative', q]); for (const q of this.metro) want.push(['relative', q], ['absolute', q]);
-    if (t - this.incAt > 12e5 && !this.asking) { this.asking = true; fetch('live/incidents').then(r => r.ok ? r.json() : null).then(d => { this.asking = false; this.incAt = d ? t : t - 9e5; if (d) this.told(readIncidents(d)); }).catch(() => { this.asking = false; this.incAt = t - 9e5; }); }
-    for (const [kind, q] of want) { const k = kind + q.join('/'), a = this.asked.get(k); if (this.busy > 2) break; if (a && t - a < (q[0] === 12 ? FRESH * 5 / 3 : FRESH)) continue; /* the whole metro every 5 minutes */ this.busy++; this.asked.set(k, t);
-      fetch(`live/tile?type=${kind}&z=${q[0]}&x=${q[1]}&y=${q[2]}`).then(async r => { if (!r.ok) { if (r.status === 429) this.stop = Date.now() + 6e5; throw r.status; } this.live.put((q[0] === 12 ? 'far' : 'near') + k, q[0] === 12 ? kind === 'relative' ? 'far' : 'farkmh' : kind, readTile(await r.arrayBuffer(), q), t); if (q[0] === 12) this.stale = true; }).catch(() => { this.asked.set(k, Date.now() - FRESH + 3e4); }).finally(() => { this.busy--; }); }
+    const t = Date.now(), turn = this.turn; if (t < this.stop) return; const want = []; if (near) for (const q of tilesAt(x, z, this.radius, 13)) want.push(['absolute', q], ['relative', q]); for (const q of this.metro) want.push(['relative', q], ['absolute', q]);
+    if (t - this.incAt > 12e5 && !this.asking) { this.asking = true; this.get('incidents').then(r => r.ok ? r.json() : null).then(d => { if (turn !== this.turn) return; this.asking = false; this.incAt = d ? t : t - 9e5; if (d) this.told(readIncidents(d)); }).catch(() => { if (turn !== this.turn) return; this.asking = false; this.incAt = t - 9e5; }); }
+    for (const [kind, q] of want) { const k = kind + q.join('/'), a = this.asked.get(k); if (this.busy > 5) break; if (a && t - a < (q[0] === 12 ? FRESH * 5 / 3 : FRESH)) continue; /* the whole metro every 5 minutes */ this.busy++; this.asked.set(k, t);
+      this.get(kind, q).then(async r => { if (turn !== this.turn) return; if (!r.ok) { if (this.key && [401, 403].includes(r.status)) { this.off('TomTom no longer accepts your key. Paste it again, or a new one.'); $('own').open = true; return; } if (r.status === 429) this.stop = Date.now() + 6e5; throw r.status; } const body = await r.arrayBuffer(); if (turn !== this.turn) return; this.live.put((q[0] === 12 ? 'far' : 'near') + k, q[0] === 12 ? kind === 'relative' ? 'far' : 'farkmh' : kind, readTile(body, q), t); if (q[0] === 12) this.stale = true; }).catch(() => { if (turn === this.turn) this.asked.set(k, Date.now() - FRESH + 3e4); }).finally(() => { if (turn === this.turn) this.busy--; }); }
     for (const [k, S] of this.live.sets) if (S.time && t - S.time > 9e5) { this.live.drop(k); if (S.kind === 'far') this.stale = true; } // old news is no news
   }
   told(L) { this.incidents = L.filter(i => this.covered(i.at[0], -i.at[1])); this.live.put('closures', 'closed', this.incidents.filter(i => i.kind === 8).map(i => ({ value: 0, P: i.P }))); this.stale = true; this.signs = this.incidents.filter(i => MARKS.has(i.kind)).map(i => ({ s: i.what, x: i.at[0], z: i.at[1], h: this.height(i.at[0], i.at[1]) + 9, k: 6, r: 5200, i })); }

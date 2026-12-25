@@ -134,7 +134,10 @@ with a clear road, vehicles drive at the reported speeds, slow and jammed roads 
 roads stay empty. The Live traffic button hides the colours. Speeds are renewed every 3 minutes, incidents every 20.
 The number of vehicles in a queue is estimated from the speed: TomTom gives speeds, not counts. Small streets without data
 keep the typical pattern. The server counts its requests in `data/tomtom.used.json` and stops before the free allowance ends.
-The published page has no server and so no live traffic, slowest roads list or road works. Read TomTom's terms before showing its data to the public.
+The published page has no server and so no key. There, a visitor can paste their own TomTom key in the Live traffic panel
+(`public/src/ownkey.js`): it stays in that browser, goes only to TomTom, and has its own request limits. Never put a key in this
+repository or in the page. [TomTom's terms](https://docs.tomtom.com/legal/terms-and-conditions) (December 2026) limit the free
+plan to your own testing and forbid serving saved answers to several people, so do not share one key's data with visitors.
 Check: `node tools/check_live.mjs 121.0537 14.5812`.
 
 **Trip time.** Choose two places (type a name or click the map) to see the quickest way by car, the time now and the time on clear
