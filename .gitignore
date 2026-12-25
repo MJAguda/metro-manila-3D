@@ -1,0 +1,6 @@
+data/raw/
+data/work/
+.pylibs/
+__pycache__/
+node_modules/
+data/tomtom.key

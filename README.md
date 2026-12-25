@@ -1,0 +1,80 @@
+# Metro Manila 3D map
+
+A detailed 3D map of the 17 cities and municipalities of Metro Manila, cut along their real borders. It is the base
+for a city-building simulator about traffic and flooding. Game mechanics come later; this stage is the map only.
+
+## Run it
+
+```bash
+python3 public/serve.py 8840
+```
+
+Open http://localhost:8840 for all 17 cities together, or pick one at the top left (`?city=marikina`).
+The full map reads the same city folders side by side, so a change to one city shows up there after a reload.
+The map opens facing north; click the compass to turn back to north. In Walk, move the mouse to look, W A S D to walk,
+Esc to leave.
+Click a city or area name to go there.
+It needs internet access, because three.js loads from jsdelivr.
+
+## One folder per city
+
+Everything that belongs to one city is in `public/cities/<city>/`:
+
+| File | What it changes | After editing |
+|---|---|---|
+| `edits.py` | its buildings and roads: change, remove or add | `python3 tools/tiles.py <city>` |
+| `look.js` | its colours, opening view and your own 3D objects | reload the page |
+| `city.json` | its name and how many trees it gets | `python3 tools/tiles.py <city>` |
+| `tiles/` | generated, never edit by hand | - |
+
+To change a building: double-click it in the map, copy the line, paste it into that city's `edits.py`, change it, rebuild.
+Building one city never touches another city's folder. A building belongs to the city its middle point is in.
+
+The viewer draws three levels: 4 km pieces with painted roofs far away, 1 km blocks with simple buildings, and
+detailed 250 m tiles close by.
+
+**Shared by all cities:** `public/src/` (viewer) and `tools/` (data steps). A change there affects every city, and a
+change in `tools/tiles.py` only shows up in the cities you rebuild.
+
+## Rebuild the data
+
+Packages live in `.pylibs/` (osmium, shapely, rasterio, numpy): run `export PYTHONPATH=.pylibs` first.
+
+1. `python3 tools/extract.py` - reads the Philippines extract, about 3 minutes
+2. `python3 tools/terrain.py` - estimates bare ground from the elevation tiles
+3. `python3 tools/split.py` - cuts the data along the city borders. Keeps your city files
+4. `python3 tools/tiles.py marikina` - builds one city, or `all`. Reload the page afterwards, not during
+
+Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
+
+## Real or estimated
+
+- Real (OpenStreetMap): city borders, building outlines, streets, bridges, rivers, creeks and names.
+- Estimated: most building heights and types, some road widths, bridge heights, and the terrain, which is cleaned from
+  30 m data that also measures roofs and trees. Good for hills and valleys, not for street-level flood depth.
+- Invented: wall and roof colours, shop signs, nearly all trees, electric poles, every vehicle.
+- Borders on Manila Bay and Laguna de Bay run far out over the water. They are trimmed to 220 m from the shore.
+
+## Sources
+
+| Data | Source | Licence |
+|---|---|---|
+| Streets, buildings, water, rail, borders | Geofabrik Philippines extract (OpenStreetMap) | ODbL, credit required |
+| Elevation | Copernicus DEM GLO-30, tiles N14E120 and N14E121 | free, credit required |
+
+`data/` holds downloads and work files and stays out of git. `prototype/` is the first Mandaluyong version.
+
+## Traffic
+
+- `tools/net.py` turns each city's roads into a connected network (`tiles/n_<I>_<J>.json`). Traffic lights stand where
+  OpenStreetMap has them. To rebuild only the roads: `python3 tools/tiles.py --roads marikina` (or `all`).
+- `public/src/traffic.js` moves the vehicles: they pick a route, keep their distance, change lanes, queue at red lights,
+  give way and turn. `main.js` only draws them. Only roads near the camera are alive.
+- **Now** follows the clock in Manila; Day, Sunset and Night use a weekday at 1 PM, 5:50 PM and 10 PM.
+- Real: roads, one-way streets, lanes where mapped, light locations. Estimated: the hourly pattern, light timings, the mix
+  of vehicles and every single vehicle. No public service shares the position of individual cars.
+- Test it without the viewer (server running): `node tools/check_traffic.mjs 121.0244 14.5560 0.8 240`
+
+**Live road speeds (optional).** Get a TomTom developer key, save it as one line in `data/tomtom.key` (git ignores this
+file) and restart `serve.py`. Roads near the camera then take their real speed and crowding from TomTom, at most 600
+requests a day. The key stays on the server; only map coordinates are sent. Check TomTom's terms before publishing.
