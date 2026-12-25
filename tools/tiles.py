@@ -11,6 +11,7 @@ import collections, json, math, multiprocessing, os, pickle, re, runpy, sys, tim
 from pathlib import Path
 import numpy as np
 import shapely
+import shapely.affinity
 from shapely import STRtree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import unary_union
@@ -18,6 +19,7 @@ from shapely.ops import unary_union
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 from net import network
+from walks import walks
 ORIGIN, SCALE = (121.04, 14.57), (107757.0, 110631.0)
 T = 250                                         # tile size, metres
 C = 4                                           # tiles per side of a far-away block
@@ -267,7 +269,7 @@ def spread(job, n):
 
 def read_edits(home):
     e = runpy.run_path(str(home / 'edits.py'))
-    ok = dict(BUILDINGS={'type', 'floors', 'height', 'name', 'remove'}, ROADS={'width', 'lanes', 'remove'}, ADD_BUILDINGS={'at', 'size', 'turn', 'type', 'floors', 'height', 'name'})
+    ok = dict(BUILDINGS={'type', 'floors', 'height', 'name', 'remove', 'landmark'}, ROADS={'width', 'lanes', 'remove'}, ADD_BUILDINGS={'at', 'size', 'turn', 'type', 'floors', 'height', 'name'})
     for part, keys in ok.items():
         for q in (e[part].values() if isinstance(e[part], dict) else e[part]):
             if set(q) - keys: sys.exit(f'{home.name}/edits.py: {part} does not know {sorted(set(q) - keys)}. Use {sorted(keys)}')
@@ -295,7 +297,7 @@ def build(name, only_roads=False):
     out.mkdir(parents=True, exist_ok=True)
 
     # ---- areas: water, greens, land use ----
-    water, greens, zones, creeks, pools, barriers, rail = [], [], [], [], [], [], []
+    water, greens, zones, creeks, pools, barriers = [], [], [], [], [], []
     shapes = [([(P, [])], t) for _, P, t, _ in data['ways'] if len(P) > 3 and P[0] == P[-1] and 'building' not in t and 'highway' not in t] + [(r, t) for _, r, t in data['areas'] if 'building' not in t]
     for rings, t in shapes:
         kind = None
@@ -315,7 +317,6 @@ def build(name, only_roads=False):
         if t.get('waterway') in ('river', 'stream', 'canal', 'drain', 'ditch') and t.get('tunnel', 'no') in ('no',) and l.intersects(area):
             creeks.append((l, {'river': 9, 'canal': 6, 'stream': 5, 'drain': 2.6, 'ditch': 1.6}[t['waterway']] if not num(t.get('width')) else min(20, num(t['width']))))
         elif t.get('barrier') in ('wall', 'fence', 'retaining_wall', 'hedge') and l.intersects(area): barriers.append((l, t['barrier'] == 'fence'))
-        elif t.get('railway') in ('light_rail', 'subway', 'rail') and t.get('tunnel') != 'yes' and l.intersects(area): rail.append((P, num(t.get('layer'))))
     water = [q for p in water for q in polys(p.intersection(area))] + polys(data['bay'])
     G = Ground(B)
     G.rivers(water)
@@ -366,6 +367,10 @@ def build(name, only_roads=False):
         if 'building' in t:
             raw += [(-id_, o, t) for o, _ in rings if near(o[0])]      # relations get a minus sign
     left = set(ed['BUILDINGS'])
+    railways = ROOT / 'public/cities/rail.json'             # stations are drawn with their railway line, see tools/rail.py
+    lines_ = json.loads(railways.read_text(encoding='utf-8')) if railways.exists() else dict(replaces=[], piers=[])
+    stations, piers = set(lines_['replaces']), [c for c in lines_['piers'] if own(c[0] / 10, c[1] / 10)]
+    raw = [r for r in raw if r[0] not in stations]
     for n, a in enumerate(ed['ADD_BUILDINGS']):
         (x, y), (w, d), q = local(*a['at']), a['size'], math.radians(a.get('turn', 0))
         P = [(x + u * w / 2 * math.cos(q) - v * d / 2 * math.sin(q), y + u * w / 2 * math.sin(q) + v * d / 2 * math.cos(q)) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))]
@@ -386,7 +391,7 @@ def build(name, only_roads=False):
     parts = [q for part in spread(lambda q: [clear(f[1]) for f in F[q * step:(q + 1) * step]], math.ceil(len(F) / step)) for q in part]
     trimmed = sum(len(q) != 1 or q[0] is not f[1] and abs(q[0].area - f[1].area) > .01 for f, q in zip(F, parts))
     pairs = [((f[0], shapely.geometry.polygon.orient(Polygon(q.exterior), 1), f[2]), o) for f, L, o in zip(F, parts, inside) for q in L]
-    F, mine = [f for f, _ in pairs], [f for f, o in pairs if o]
+    F, mine = [f for f, _ in pairs], [f for f, o in pairs if o and not f[2].get('_edit', {}).get('landmark')]  # landmarks.js draws those itself
     barriers = [(l, f) for g, f in barriers for l in lines(g.difference(unary_union([lanes[q] for q in lanesT.query(g, 'intersects')]))) if l.length > .5]
     FT = STRtree([f[1] for f in F])
     cover = np.zeros((G.ny // 4 + 2, G.nx // 4 + 2))          # share of each 40 m cell that is built on
@@ -567,7 +572,7 @@ def build(name, only_roads=False):
             tiles[tk]['e'].append(q)
             npole += 1
 
-    # ---- raised and sunken roads, traffic paths, rail ----
+    # ---- raised and sunken roads, traffic paths ----
     for lst, nm in ((decks, 'd'), (ramps, 'u')):
         for r in lst:
             P = [(x, y, z) for (x, y), z in zip(r['P'], r['Z'])]
@@ -598,20 +603,6 @@ def build(name, only_roads=False):
     for c in stands:
         if not own(c[0], c[1]) or c[2] - G.at(c[0], c[1]) < 2.4 or (len(c[7]) > 1 and c[2] - G.at(c[0], c[1]) < 4.5): continue
         tk = key(c[0], c[1]); tiles[tk]['q'].append(record(c, tk[0] * T, tk[1] * T))
-    piers = []
-    for P, l in rail:
-        if l < 1: continue
-        Q = dense(P, 12)
-        piers += [record(c, 0, 0) for c in columns(Q, [G.at(*q) + 9 for q in Q], 2.35, blocked, True) if own(c[0], c[1])]
-    tracks = []
-    for P, l in rail:
-        cur = []
-        for q in dense(P, 12) + [None]:
-            if q and own(*q): cur.append((*q, G.at(*q) + (9 if l >= 1 else .2)))
-            else:
-                if len(cur) > 1: tracks.append(dm(cur))
-                cur = []
-
     # ---- names ----
     seen, streets = set(), []
     for w in sorted(W.values(), key=lambda w: (w['c'], -w['ln'])):
@@ -672,13 +663,25 @@ def build(name, only_roads=False):
         (out / f'{i}_{j}.json').write_text(text)
         return len(text)
     for f in out.glob('*'): f.unlink()
+    # ---- where people walk ----
+    low = [LineString(r['P']).buffer(r['w'] / 2 + .3, quad_segs=3) for r in ramps if r['c'] < 5]
+    low += [LineString([a, b]).buffer(r['w'] / 2 + .3, cap_style='flat') for r in decks for a, b, y, z in zip(r['P'], r['P'][1:], r['Z'], r['Z'][1:]) if a != b and min(y - G.at(*a), z - G.at(*b)) < 2.8]
+    foot = [box(-1, -c[4] / 2, 1, c[4] / 2) for c in stands]
+    legs = [shapely.affinity.translate(shapely.affinity.rotate(p, c[3], (0, 0), use_radians=True), c[0] - math.sin(c[3]) * o, c[1] + math.cos(c[3]) * o) for p, c in zip(foot, stands) for o in c[7]]
+    legs += [Point(c[0] / 10 - math.sin(c[3] / 100) * o / 10, c[1] / 10 + math.cos(c[3] / 100) * o / 10).buffer(1.3) for c in piers for o in c[7:]]
+    posts = [(k[0] * T + e[0] / 10, k[1] * T + e[1] / 10, .17) for k, D in tiles.items() for e in D['e']] + [(k[0] * T + t[0] / 10, k[1] * T + t[1] / 10, .1 + t[2] / 700) for k, D in tiles.items() for t in D['t']]
+    shops = np.array([(k[0] * T + b[8] / 10, k[1] * T + b[9] / 10) for k, D in tiles.items() for b in D['b'] if b[0] in (SHOP, MALL, OFFICE, SCHOOL, CHURCH, CIVIC)])
+    ways, zebra = walks(W, data['nodes'], runs, low, [f[1] for f in F] + water + [l.buffer(.12) for l, _ in barriers] + legs, hard, posts, shops, outline, out, C * T, spread)
+    for x, y, a, w in zebra:                    # painted crossings, in every tile they touch
+        for tk in {key(x + i, y + j) for i in (-w, 0, w) for j in (-w, 0, w)}:
+            if tk in tiles: tiles[tk]['z'].append([round((x - tk[0] * T) * 10), round((y - tk[1] * T) * 10), round(a * 100), round(w * 10)])
     lost = sum(len(D['b']) for k, D in tiles.items() if k not in set(cells))
     size, fsize = sum(spread(save, len(cells))), sum(spread(block, len(blocks)))
     np.concatenate([(G.h * 100).ravel(), (G.w * 100).ravel()]).round().astype('<i2').tofile(out / 'ground.bin')
     net = network(W, data['nodes'], outline, out, S)
     main = max(polys(outline), key=lambda p: p.area)
     meta = dict(title=conf['name'], tile=T, block=C, tiles=cells, blocks=blocks, box=B, view=[round(v) for v in main.bounds], ground=dict(x0=G.x0, y0=G.y0, nx=G.nx, ny=G.ny, step=10),
-                tracks=[t for t in tracks if len(t) > 5], piers=piers, places=places, streets=streets, counts=dict(buildings=len(mine), knownHeights=known, trees=ntree, mappedTrees=known_trees, poles=npole, lights=net['lights']), roads=net['blocks'])
+                places=places, streets=streets, counts=dict(buildings=len(mine), knownHeights=known, trees=ntree, mappedTrees=known_trees, poles=npole, lights=net['lights'], sidewalkKm=ways['km'], crossings=ways['crossings']), roads=net['blocks'], walks=ways['blocks'])
     (out / 'area.json').write_text(json.dumps(meta, separators=(',', ':'), ensure_ascii=False), encoding='utf-8')
     print(f'{name}: {time.time() - t0:.0f}s, {len(cells)} tiles, near {size / 1e6:.0f} MB, far {fsize / 1e6:.1f} MB', meta['counts'], {TYPES[k]: v for k, v in stats.most_common()}, f'{trimmed} buildings cut back from roads', f'LOST {lost}' if lost else '', flush=True)
 

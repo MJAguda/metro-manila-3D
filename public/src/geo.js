@@ -151,4 +151,3 @@ export function near(D, H, T, ox, oy) {
   return { solid: G.done(), wires: wires.length ? new Float32Array(wires) : null, lamps: lamps.length ? new Float32Array(lamps) : null };
 }
 
-export function tracks(list, H, ox, oy, piers = []) { const G = new Geo(); list.forEach(t => { const P = xyz(t).map(p => [p[0] - ox, p[1] - oy, p[2]]); for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], l = hypot(b[0] - a[0], b[1] - a[1]); if (l < .3 || l > 60) continue; const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, z = (a[2] + b[2]) / 2, g = H.h(x + ox, y + oy), r = atan2(b[1] - a[1], b[0] - a[0]); if (z - g > 2) G.box(x, z - 1.5, -y, l + .8, 1.4, 4.7, r, GREY, 0, true); for (const o of [.72, -.72]) G.box(x - sin(r) * o, z - .1, -y - cos(r) * o, l + .4, .16, .12, r, hex('#6a5a50')); } }); piers.forEach(c => stand(G, c, H, ox, oy, 1.4)); return { solid: G.done() }; }

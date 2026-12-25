@@ -46,6 +46,9 @@ Packages live in `.pylibs/` (osmium, shapely, rasterio, numpy): run `export PYTH
 2. `python3 tools/terrain.py` - estimates bare ground from the elevation tiles
 3. `python3 tools/split.py` - cuts the data along the city borders. Keeps your city files
 4. `python3 tools/tiles.py marikina` - builds one city, or `all`. Reload the page afterwards, not during
+5. `python3 tools/rail.py` - railways, for the whole metro (needs the built cities). Rebuild the cities a line passes through
+   when its stations change, because mapped station buildings are left out there
+6. `python3 tools/routes.py` - bus and jeepney routes and road bans, for the whole metro. Run it after rebuilding roads
 
 Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
 
@@ -56,6 +59,20 @@ Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
   30 m data that also measures roofs and trees. Good for hills and valleys, not for street-level flood depth.
 - Invented: wall and roof colours, shop signs, nearly all trees, electric poles, every vehicle.
 - Borders on Manila Bay and Laguna de Bay run far out over the water. They are trimmed to 220 m from the shore.
+
+## Landmarks and population
+
+- `public/cities/<city>/landmarks.js` holds that city's landmarks, built with the shapes in `public/src/landmarks.js`. Outline
+  and place are real; the shape is modelled by hand and approximate.
+- `public/cities/population.json` holds the 2024 census per city (Proclamation 973, as of 1 July 2024). Typed numbers stay in
+  that browser and change how many people walk in that city.
+
+## Railways
+
+- Lines cross city borders, so they are one shared layer: `tools/rail.py` writes `public/cities/rail.json`, `public/src/rail.js`
+  draws tracks, stations and trains. Each piece knows its city, so a city shown alone ends at its border.
+- Real: tracks, station names and places, which lines run, size and colours of the trains. Estimated: heights, platforms,
+  roofs, stairs, the timetable. MRT-7 and PNR have tracks but no trains, because neither carries passengers there now.
 
 ## Sources
 
@@ -77,6 +94,18 @@ Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
 - Nothing solid stands in a lane: `tools/tiles.py` cuts buildings and walls back to the road's edge and puts columns of
   flyovers and railways beside the lanes, or on both sides with a beam across. Check it with
   `node tools/check_solid.mjs 121.0537 14.5812` (longitude, latitude).
+- People walk on sidewalks and cross at junctions. `tools/walks.py` finds those paths for each city (`w_<I>_<J>.json`) and also
+  places the painted crossings; `public/src/walkers.js` moves the people; `public/src/figures.js` holds the models of people,
+  motorcycles and tricycles, `public/src/cars.js` those of the other vehicles. How many people are out is an estimate: `RATE` in `walkers.js`, and `FOOT` by hour in `main.js`.
+  Check it with `node tools/check_people.mjs 121.0537 14.5812`.
+- Buses and jeepneys drive the routes mapped in OpenStreetMap (`public/cities/routes.json`). Many real jeepney routes are not
+  mapped, and the number of vehicles per route is an estimate. At the end of a route they continue on another one from there.
+- Road bans: motorcycles under 400 cc stay off expressways (and roads tagged so), tricycles stay off the national, circumferential
+  and radial roads of MMDA Regulation 24-022 (`NO_TRICYCLES` in `tools/routes.py`). That 2% of motorcycles are 400 cc or more is a guess.
+- Everyone else has a destination (`journey()` in `traffic.js`) and takes roads that bring them closer, around long queues.
+- When vehicles block each other they sound the horn, steer around, back up or let one through (`unjam()`). On top of that,
+  traffic enforcers (`public/src/enforcers.js`) watch big junctions, wave on drivers whose way is free, and lengthen or end a
+  green light. They are rules inside the simulation, not an online AI service.
 - Road rules come from Republic Act 4136 (sections 35 to 45, listed at the top of `traffic.js`): keep right, signal before
   turning or changing lanes, change lanes only into a safe gap, turn from the correct lane, yield to the right and to
   through roads. Speed limits are 20 to 40 km/h by road type, 60 on the big roads (an MMDA rule; 50 for buses).

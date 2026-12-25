@@ -1,0 +1,22 @@
+{
+  "source": "Philippine Statistics Authority, 2024 Census of Population (1 July 2024), declared official by Proclamation 973",
+  "people": {
+    "caloocan": 1712945,
+    "las-pinas": 615549,
+    "makati": 309770,
+    "malabon": 389929,
+    "mandaluyong": 465902,
+    "manila": 1902590,
+    "marikina": 471323,
+    "muntinlupa": 552225,
+    "navotas": 252878,
+    "paranaque": 703245,
+    "pasay": 453186,
+    "pasig": 853050,
+    "pateros": 67319,
+    "quezon-city": 3084270,
+    "san-juan": 134312,
+    "taguig": 1308085,
+    "valenzuela": 725173
+  }
+}

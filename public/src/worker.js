@@ -1,6 +1,6 @@
 import { sampler } from './common.js';
 import { paint } from './paint.js';
-import { base, far, makeLook, near, roofPaint, setJoin, tracks, useLook } from './geo.js';
+import { base, far, makeLook, near, roofPaint, setJoin, useLook } from './geo.js';
 // Every job names its city's folder and brings the piece of ground it needs, so one worker can serve all cities.
 const T = 250, S = 1000, cache = new Map(), looks = new Map();
 const tile = (dir, k) => { const u = `${dir}/tiles/${k}.json`; if (!cache.has(u)) { if (cache.size > 60) cache.delete(cache.keys().next().value); cache.set(u, fetch(u).then(r => r.ok ? r.json() : {})); } return cache.get(u); };
@@ -17,8 +17,7 @@ onmessage = async ({ data: m }) => {
   try {
     const { id, job, i, j, dir, join } = m, H = m.grid && sampler(m.grid, m.grid.buf); let out;
     const L = await look(dir); setJoin(join);
-    if (job === 'tracks') { useLook(L); out = tracks(m.tracks, H, 0, 0, m.piers); }
-    else if (job === 'sky') { const Ds = await Promise.all(m.list.map(q => block(dir, ...q))); useLook(L); out = sky(Ds, m.list, i, j, H, m.px, join); }
+    if (job === 'sky') { const Ds = await Promise.all(m.list.map(q => block(dir, ...q))); useLook(L); out = sky(Ds, m.list, i, j, H, m.px, join); }
     else if (job === 'far') { const D = await block(dir, i, j); useLook(L); out = far(D, H, S, i * S, j * S); out.image = paint(D, 512, S, mod(i * 7 + j * 13, 97), { far: true, join }); }
     else { const D = await tile(dir, `${i}_${j}`), ox = i * T, oy = j * T; useLook(L);
       if (job === 'base') { out = base(D, H, T, ox, oy); out.trees = Float32Array.from((D.t || []).flatMap(t => [t[0] / 10, H.h(ox + t[0] / 10, oy + t[1] / 10), -t[1] / 10, t[2] / 10, t[3]])); }
