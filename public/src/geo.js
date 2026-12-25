@@ -99,10 +99,10 @@ function deck(G, w, H, ox, oy, near) { const c = w[0], W = w[1] / 10, P = xyz(w,
     const stripe = (o, wd, col, f0, f1) => { const A = edge(P, i - 1, o - wd / 2), B = edge(P, i, o - wd / 2), A2 = edge(P, i - 1, o + wd / 2), B2 = edge(P, i, o + wd / 2), pt = (p, q, f) => [mix(p[0], q[0], f), mix(ya, yb, f) + .03, -mix(p[1], q[1], f)]; G.quad(pt(A, B, f0), pt(A, B, f1), pt(A2, B2, f1), pt(A2, B2, f0), U1, col, 0, N0); };
     for (let l = 1; l < n; l++) for (let s = 0; s + 3 <= len; s += 9) { const o = (l / n - .5) * (W - .9), A = edge(P, i - 1, o), B = edge(P, i, o), F = (s + 1.5) / len, z = mix(ya, yb, F); if (!near.some(q => { if (!q.over) return false; const [d, h] = from(q.P, mix(A[0], B[0], F), mix(A[1], B[1], F)); return d < q.W / 2 && Math.abs(h - z) < 1.3; })) stripe(o, .16, hex('#efece2'), s / len, (s + 3) / len); } } }
 
-// the cut face along the city border. Side by side, it sits a little lower so it never shows between two cities
+// the cut face along the city border: a low kerb down to the flat street map around it. Side by side, it sits a little lower so it never shows between two cities
 let LOWER = 0;
 export function setJoin(v) { LOWER = v ? 2.5 : 0; }
-function border(G, D, H, ox, oy) { const SK = 26; (D.cut || []).forEach(c => { const P = pts(c, 1); for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i], l = hypot(q[0] - p[0], q[1] - p[1]); if (l < .02) continue; const y = r => c[0] ? H.w(r[0] + ox, r[1] + oy) - LOWER : H.h(r[0] + ox, r[1] + oy) - LOWER, a = y(p), b = y(q); G.quad([p[0], a - SK, -p[1]], [q[0], b - SK, -q[1]], [q[0], b, -q[1]], [p[0], a, -p[1]], [[0, 0], [l / 9, 0], [l / 9, 2.6], [0, 2.6]], hex('#5d4c3a'), 0, [(q[1] - p[1]) / l, 0, (q[0] - p[0]) / l], hex(c[0] ? '#5f6b58' : '#8d7354')); } }); }
+function border(G, D, H, ox, oy) { const SK = 1.5; (D.cut || []).forEach(c => { const P = pts(c, 1); for (let i = 1; i < P.length; i++) { const p = P[i - 1], q = P[i], l = hypot(q[0] - p[0], q[1] - p[1]); if (l < .02) continue; const y = r => c[0] ? H.w(r[0] + ox, r[1] + oy) - LOWER : H.h(r[0] + ox, r[1] + oy) - LOWER, a = y(p), b = y(q); G.quad([p[0], a - SK, -p[1]], [q[0], b - SK, -q[1]], [q[0], b, -q[1]], [p[0], a, -p[1]], [[0, 0], [l / 9, 0], [l / 9, 2.6], [0, 2.6]], hex('#5d4c3a'), 0, [(q[1] - p[1]) / l, 0, (q[0] - p[0]) / l], hex(c[0] ? '#5f6b58' : '#8d7354')); } }); }
 
 // a light 1 km block for the distance: roofs first, walls after, so the walls can be left out further away
 export function far(D, H, S, ox, oy, cell = 50) {

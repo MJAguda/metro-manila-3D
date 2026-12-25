@@ -13,7 +13,7 @@ python3 public/serve.py 8840
 
 Open http://localhost:8840 for all 17 cities together, or pick one at the top left (`?city=marikina`).
 The full map reads the same city folders side by side, so a change to one city shows up there after a reload.
-The map opens facing north; click the compass to turn back to north. In Walk, move the mouse to look, W A S D to walk,
+Around and under the 3D city lies the flat OpenStreetMap, fetched live from openstreetmap.org while you look (`public/src/basemap.js`; follow their [tile rules](https://operations.osmfoundation.org/policies/tiles/)). Drag with the left mouse button to move the map, with the right one to turn and tilt it, and use the wheel to zoom. The map opens facing north; click the compass to turn back to north. In Walk, move the mouse to look, W A S D to walk,
 Esc to leave.
 Click a city or area name to go there.
 It needs internet access, because three.js loads from jsdelivr.
