@@ -17,13 +17,13 @@ onmessage = async ({ data: m }) => {
   try {
     const { id, job, i, j, dir, join } = m, H = m.grid && sampler(m.grid, m.grid.buf); let out;
     const L = await look(dir); setJoin(join);
-    if (job === 'tracks') { useLook(L); out = tracks(m.tracks, H, 0, 0); }
+    if (job === 'tracks') { useLook(L); out = tracks(m.tracks, H, 0, 0, m.piers); }
     else if (job === 'sky') { const Ds = await Promise.all(m.list.map(q => block(dir, ...q))); useLook(L); out = sky(Ds, m.list, i, j, H, m.px, join); }
     else if (job === 'far') { const D = await block(dir, i, j); useLook(L); out = far(D, H, S, i * S, j * S); out.image = paint(D, 512, S, mod(i * 7 + j * 13, 97), { far: true, join }); }
     else { const D = await tile(dir, `${i}_${j}`), ox = i * T, oy = j * T; useLook(L);
       if (job === 'base') { out = base(D, H, T, ox, oy); out.trees = Float32Array.from((D.t || []).flatMap(t => [t[0] / 10, H.h(ox + t[0] / 10, oy + t[1] / 10), -t[1] / 10, t[2] / 10, t[3]])); }
       else if (job === 'near') { out = near(D, H, T, ox, oy); const known = new Set(D.hk || []); out.foot = (D.b || []).map(b => b.slice(8)); out.about = (D.b || []).map((b, q) => [D.id[q], b[0], b[1] / 10, b[2], b[5] / 10, known.has(q)]); }
-      else out = { image: paint(D, m.size, T, mod(i * 31 + j * 17, 997), { join }) }; }
+      else out = { image: paint(D, m.size, T, mod(i * 31 + j * 17, 997), { join, ox, oy }) }; }
     postMessage({ id, out }, buffers(out));
   } catch (e) { postMessage({ id: m.id, error: String(e.stack || e) }); }
 };

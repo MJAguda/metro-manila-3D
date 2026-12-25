@@ -194,6 +194,35 @@ def runs(w):
         i = j
 
 
+def columns(P, Z, half, blocked, square=False):
+    """Where a raised road or railway stands on the ground: about every 30 m, never in a lane. If a road runs right below,
+    two columns straddle it with a beam across. Gives (x, y, height, angle, column width, beam from, beam to, [offsets])."""
+    L, out = LineString(P), []
+    D = np.concatenate([[0], np.cumsum([math.dist(a, b) for a, b in zip(P, P[1:])])])
+    if L.length < 16: return out
+    box_ = lambda x, y, r, w, o: Polygon([(x + math.cos(r) * a - math.sin(r) * (o + b), y + math.sin(r) * a + math.cos(r) * (o + b)) for a, b in ((-1, -w / 2 - .2), (1, -w / 2 - .2), (1, w / 2 + .2), (-1, w / 2 + .2))])
+    s, wide = 12.0, 1.8 if square else min(3, half * .9)
+    while s < L.length - 2:
+        found = None
+        for straddle in (False, True):
+            for ds in range(0, 16, 1 if not straddle else 3):
+                if s + ds > L.length - 1: break
+                a, b = L.interpolate(s + ds - .5), L.interpolate(s + ds + .5)
+                x, y, z, r = (a.x + b.x) / 2, (a.y + b.y) / 2, float(np.interp(s + ds, D, Z)), math.atan2(b.y - a.y, b.x - a.x)
+                if not straddle:
+                    if blocked(box_(x, y, r, wide, 0), z): continue
+                    found = (x, y, z, r, wide, -half * .86, half * .86, [0])
+                else:
+                    pair = [next((o * k for o in np.arange(max(1.5, half * .5), 17, .5) if not blocked(box_(x, y, r, 1.4, o * k), z)), None) for k in (-1, 1)]
+                    if None in pair: continue
+                    found = (x, y, z, r, 1.4, min(pair[0] - .7, -half * .86), max(pair[1] + .7, half * .86), pair)
+                break
+            if found: break
+        if found: out.append(found); s += ds + 30
+        else: s += 12
+    return out
+
+
 def classify(t, a, lv, h, density, inside, shoplike, comm, seed):
     v, am = t['building'], t.get('amenity', '')
     nm = t.get('name', '')
@@ -315,6 +344,18 @@ def build(name, only_roads=False):
     big = [r for r in level if r['c'] < 3]
     bigT, allT = STRtree([LineString(r['P']) for r in big]), STRtree([LineString(r['P']) for r in level if r['c'] < 6])
     lev = [r for r in level if r['c'] < 6]
+    # what vehicles drive on, with a little room to spare; nothing solid may stand here
+    lanes = [LineString(r['P']).buffer(r['w'] / 2 + .4, quad_segs=3) for r in level + decks + ramps if r['c'] < 5]
+    lanesT = STRtree(lanes)
+
+    def clear(p):
+        """The parts of a footprint that are not on a road, with room to turn at corners."""
+        k = lanesT.query(p.buffer(3), 'intersects')
+        if not len(k): return [p]
+        road = unary_union([lanes[q] for q in k]).buffer(2.5, quad_segs=3).buffer(-2.5, quad_segs=3)
+        if not road.intersects(p): return [p]
+        cut = [q for q in polys(p.difference(road)) if q.area > 7 and not q.buffer(-.7).is_empty]
+        return [q for c in cut for q in polys(valid(list(c.simplify(.2).exterior.coords))) if q.area >= 7]
 
     # ---- buildings ----
     raw = []
@@ -341,8 +382,13 @@ def build(name, only_roads=False):
         p = shapely.geometry.polygon.orient(p.simplify(.25), 1)
         if p.area >= 7: F.append((id_, Polygon(p.exterior), t))
     if left: print(f'   {name}/edits.py: no such building in this city: {sorted(left)}')
+    inside, step = [own(f[1].centroid.x, f[1].centroid.y) for f in F], 500      # a building belongs to one city, whatever is cut off
+    parts = [q for part in spread(lambda q: [clear(f[1]) for f in F[q * step:(q + 1) * step]], math.ceil(len(F) / step)) for q in part]
+    trimmed = sum(len(q) != 1 or q[0] is not f[1] and abs(q[0].area - f[1].area) > .01 for f, q in zip(F, parts))
+    pairs = [((f[0], shapely.geometry.polygon.orient(Polygon(q.exterior), 1), f[2]), o) for f, L, o in zip(F, parts, inside) for q in L]
+    F, mine = [f for f, _ in pairs], [f for f, o in pairs if o]
+    barriers = [(l, f) for g, f in barriers for l in lines(g.difference(unary_union([lanes[q] for q in lanesT.query(g, 'intersects')]))) if l.length > .5]
     FT = STRtree([f[1] for f in F])
-    mine = [f for f in F if own(f[1].centroid.x, f[1].centroid.y)]
     cover = np.zeros((G.ny // 4 + 2, G.nx // 4 + 2))          # share of each 40 m cell that is built on
     for _, p, _ in F:
         cover[int((p.centroid.y - G.y0) // 40), int((p.centroid.x - G.x0) // 40)] += p.area / 1600
@@ -407,6 +453,7 @@ def build(name, only_roads=False):
     CL = [c[0] for c in creeks]
     CT, PT, BT = STRtree(CL), STRtree(pools), STRtree([b[0] for b in barriers])
     trees = [(x, y) for _, x, y, t in data['nodes'] if t.get('natural') == 'tree' and own(x, y)]
+    trees = [t for t in trees if not len(lanesT.query(Point(t), 'within'))]
     known_trees = len(trees)
     tree_at = collections.defaultdict(list)
     for p in trees: tree_at[key(*p)].append(p)
@@ -433,7 +480,7 @@ def build(name, only_roads=False):
         sq_ = sq
         if edge: sq = sq.intersection(outline)
         rel = lambda pts: dm([(p[0] - ox, p[1] - oy) for p in pts])
-        for q in LT.query(wide, 'intersects'):
+        for q in sorted(LT.query(wide, 'intersects')):         # same order in every tile, so markings meet at the seams
             r = level[q]
             for l in lines(r['g'].intersection(wide)):
                 s = r['g'].project(Point(l.coords[0]))
@@ -509,7 +556,7 @@ def build(name, only_roads=False):
             m = math.hypot(dx, dy) or 1
             x, y = a.x - dy / m * o * side, a.y + dx / m * o * side
             pt = Point(x, y)
-            if not own(x, y) or wu.contains(pt) or len(BU.query(pt, 'intersects')) or len(HT.query(pt, 'within')): 
+            if not own(x, y) or wu.contains(pt) or len(BU.query(pt, 'intersects')) or len(lanesT.query(pt, 'within')): 
                 chain.append(None); continue
             chain.append((x, y, round(G.at(x, y) * 10), math.atan2(dy, dx) + (0 if side > 0 else math.pi)))
         for a, b in zip(chain, chain[1:] + [None]):
@@ -536,6 +583,26 @@ def build(name, only_roads=False):
                     if cur: tiles[cur[0]][nm].append([r['c'], round(r['w'] * 10)] + dm([(x - cur[0][0] * T, y - cur[0][1] * T, z) for x, y, z in cur[1]]))
                     cur = [tk, [a, b]]
             if cur: tiles[cur[0]][nm].append([r['c'], round(r['w'] * 10)] + dm([(x - cur[0][0] * T, y - cur[0][1] * T, z) for x, y, z in cur[1]]))
+    # columns: clear of the lanes on the ground and of lower raised roads
+    levelT, raised = STRtree([LineString(r['P']).buffer(r['w'] / 2 + .4) for r in lev]), decks + ramps
+    raisedT = STRtree([LineString(r['P']).buffer(r['w'] / 2 + .4) for r in raised])
+
+    course = [(LineString(r['P']), np.concatenate([[0], np.cumsum([math.dist(a, b) for a, b in zip(r['P'], r['P'][1:])])]), r['Z']) for r in raised]
+    over = lambda q, pt: float(np.interp(course[q][0].project(pt), course[q][1], course[q][2]))
+
+    def blocked(shape, z):
+        if len(levelT.query(shape, 'intersects')): return True
+        return any(over(q, shape.centroid) < z - .9 for q in raisedT.query(shape, 'intersects'))
+    record = lambda c, ox, oy: [round((c[0] - ox) * 10), round((c[1] - oy) * 10), round(c[2] * 10), round(c[3] * 100), round(c[4] * 10), round(c[5] * 10), round(c[6] * 10)] + [round(o * 10) for o in c[7]]
+    stands = [c for part in spread(lambda q: columns(decks[q]['P'], decks[q]['Z'], decks[q]['w'] / 2, blocked), len(decks)) for c in part] if decks else []
+    for c in stands:
+        if not own(c[0], c[1]) or c[2] - G.at(c[0], c[1]) < 2.4 or (len(c[7]) > 1 and c[2] - G.at(c[0], c[1]) < 4.5): continue
+        tk = key(c[0], c[1]); tiles[tk]['q'].append(record(c, tk[0] * T, tk[1] * T))
+    piers = []
+    for P, l in rail:
+        if l < 1: continue
+        Q = dense(P, 12)
+        piers += [record(c, 0, 0) for c in columns(Q, [G.at(*q) + 9 for q in Q], 2.35, blocked, True) if own(c[0], c[1])]
     tracks = []
     for P, l in rail:
         cur = []
@@ -611,9 +678,9 @@ def build(name, only_roads=False):
     net = network(W, data['nodes'], outline, out, S)
     main = max(polys(outline), key=lambda p: p.area)
     meta = dict(title=conf['name'], tile=T, block=C, tiles=cells, blocks=blocks, box=B, view=[round(v) for v in main.bounds], ground=dict(x0=G.x0, y0=G.y0, nx=G.nx, ny=G.ny, step=10),
-                tracks=[t for t in tracks if len(t) > 5], places=places, streets=streets, counts=dict(buildings=len(mine), knownHeights=known, trees=ntree, mappedTrees=known_trees, poles=npole, lights=net['lights']), roads=net['blocks'])
+                tracks=[t for t in tracks if len(t) > 5], piers=piers, places=places, streets=streets, counts=dict(buildings=len(mine), knownHeights=known, trees=ntree, mappedTrees=known_trees, poles=npole, lights=net['lights']), roads=net['blocks'])
     (out / 'area.json').write_text(json.dumps(meta, separators=(',', ':'), ensure_ascii=False), encoding='utf-8')
-    print(f'{name}: {time.time() - t0:.0f}s, {len(cells)} tiles, near {size / 1e6:.0f} MB, far {fsize / 1e6:.1f} MB', meta['counts'], {TYPES[k]: v for k, v in stats.most_common()}, f'LOST {lost}' if lost else '', flush=True)
+    print(f'{name}: {time.time() - t0:.0f}s, {len(cells)} tiles, near {size / 1e6:.0f} MB, far {fsize / 1e6:.1f} MB', meta['counts'], {TYPES[k]: v for k, v in stats.most_common()}, f'{trimmed} buildings cut back from roads', f'LOST {lost}' if lost else '', flush=True)
 
 
 if __name__ == '__main__':

@@ -74,6 +74,9 @@ Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
   give way and turn. `main.js` only draws them. Only roads near the camera are alive.
 - Every vehicle is a solid box with a front axle that steers and a rear axle that follows. A move that would touch another
   vehicle is refused, so they brake, wait or back up instead of passing through each other.
+- Nothing solid stands in a lane: `tools/tiles.py` cuts buildings and walls back to the road's edge and puts columns of
+  flyovers and railways beside the lanes, or on both sides with a beam across. Check it with
+  `node tools/check_solid.mjs 121.0537 14.5812` (longitude, latitude).
 - Road rules come from Republic Act 4136 (sections 35 to 45, listed at the top of `traffic.js`): keep right, signal before
   turning or changing lanes, change lanes only into a safe gap, turn from the correct lane, yield to the right and to
   through roads. Speed limits are 20 to 40 km/h by road type, 60 on the big roads (an MMDA rule; 50 for buses).

@@ -5,8 +5,8 @@ function noise() { if (speck) return speck; speck = new OffscreenCanvas(512, 512
 const off = (P, d) => P.map((p, i) => { const a = P[max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - (b[1] - a[1]) / l * d, p[1] + (b[0] - a[0]) / l * d]; });
 const ASPHALT = ['#48494b', '#4d4e50', '#58585a', '#8d8a83', '#5a5654'], GREEN = ['#66793f', '#6f8f4a', '#4a6532', '#86894f', '#75894f', '#b9a982'];
 
-export function paint(D, S, T, seed, { far = false, roof = null, join = false } = {}) {
-  const c = new OffscreenCanvas(S, S), g = c.getContext('2d'), k = S / T, fine = !far && S >= 1024, mid = !far && S >= 512;
+export function paint(D, S, T, seed, { far = false, roof = null, join = false, ox = 0, oy = 0 } = {}) {
+  const c = new OffscreenCanvas(S, S); let g = c.getContext('2d'); const k = S / T, fine = !far && S >= 1024, mid = !far && S >= 512;
   const line = P => { g.beginPath(); for (let i = 0; i < P.length; i++) g[i ? 'lineTo' : 'moveTo'](P[i][0] * k, (T - P[i][1]) * k); };
   const sub = P => { for (let i = 0; i < P.length; i++) g[i ? 'lineTo' : 'moveTo'](P[i][0] * k, (T - P[i][1]) * k); g.closePath(); };
   const shape = R => { g.beginPath(); R.forEach(r => sub(pts(r))); }, st = (P, w, s) => { line(P); g.lineWidth = max(.7, w * k); g.strokeStyle = s; g.stroke(); };
@@ -45,13 +45,23 @@ export function paint(D, S, T, seed, { far = false, roof = null, join = false } 
     if (fine) { for (let q = Math.ceil(s / 14) * 14 - s; q < l; q += 14) for (const o of [-1, 1]) st([at(q, o * (r.w / 2 - .3)), at(q + .9, o * (r.w / 2 - .3))], .38, '#24221f'); }
     s += l; }
     if (fine) { dash(off(r.P, r.w * .24), .7, 'rgba(24,24,26,.09)', []); dash(off(r.P, -r.w * .24), .7, 'rgba(24,24,26,.09)', []); st(off(r.P, r.w / 2 - .25), .5, 'rgba(40,34,26,.22)'); st(off(r.P, -r.w / 2 + .25), .5, 'rgba(40,34,26,.22)'); } });
-  const WHITE = 'rgba(232,230,222,.82)', YELLOW = 'rgba(222,178,58,.88)';
-  N.forEach(r => { const w = r.w - .8; if (r.c < 2) { const n = max(1, r.L || 2); for (let i = 1; i < n; i++) !r.one && i * 2 === n ? null : dash(off(r.P, -w / 2 + w * i / n), .15, WHITE, [3, 6], r.s); if (r.one) { dash(off(r.P, w / 2), .15, YELLOW, []); dash(off(r.P, -w / 2), .15, WHITE, []); } else for (const d of [.13, -.13]) dash(off(r.P, d), .12, YELLOW, []); } else if (r.c === 2) dash(r.P, .14, WHITE, [3, 5], r.s); });
-  // no lane lines inside a junction: plain asphalt where two bigger roads cross
-  const met = new Map(); N.forEach((r, i) => { if (r.c < 3) r.P.forEach((p, j) => { const a = r.P[j ? j - 1 : 0], b = r.P[j ? j : 1], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, q = Math.round(p[0] * 2) + '_' + Math.round(p[1] * 2); (met.get(q) || met.set(q, []).get(q)).push([p, (b[0] - a[0]) / l, (b[1] - a[1]) / l, r.w / 2, i, r.c]); }); });
-  for (const M of met.values()) for (let i = 1; i < M.length; i++) for (let j = 0; j < i; j++) { const [p, ax, ay, aw, ai, ac] = M[i], [, bx, by, bw, bi, bc] = M[j], s = Math.abs(ax * by - ay * bx); if (ai === bi || s < .6) continue; const u = (bw + 1) / s, v = (aw - .1) / s; g.beginPath(); [[1, 1], [1, -1], [-1, -1], [-1, 1]].forEach(([m, n], q) => g[q ? 'lineTo' : 'moveTo']((p[0] + ax * u * m + bx * v * n) * k, (T - p[1] - ay * u * m - by * v * n) * k)); g.closePath(); g.fillStyle = ASPHALT[Math.min(ac, bc)]; g.fill(); }
-  // zebra crossings where bigger roads meet
-  N.forEach(r => { if (r.c > 2 || r.w < 6) return; for (const e of [0, 1]) { const P = r.P, a = P[e ? P.length - 1 : 0], b = P[e ? P.length - 2 : 1], l = hypot(b[0] - a[0], b[1] - a[1]); if (l < 14 || rnd(a[0] * .37 + a[1]) > .5) continue; const dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l, m = [[a[0] + dx * 9, a[1] + dy * 9], [a[0] + dx * 12.4, a[1] + dy * 12.4]]; for (let q = -r.w / 2 + .6; q < r.w / 2 - .3; q += 1.1) dash(off(m, q), .55, WHITE, []); dash([[a[0] + dx * 14 - dy * r.w * .45, a[1] + dy * 14 + dx * r.w * .45], [a[0] + dx * 14 + dy * r.w * .45, a[1] + dy * 14 - dx * r.w * .45]], .35, WHITE, []); } });
+  // Markings go on a sheet of their own. Bigger roads come last and first wipe what lies under them, so lines never cross
+  const WHITE = 'rgba(232,230,222,.82)', YELLOW = 'rgba(222,178,58,.88)', ground = g, sheet = new OffscreenCanvas(S, S); g = sheet.getContext('2d'); g.lineJoin = 'round';
+  const wipe = (P, w) => { g.globalCompositeOperation = 'destination-out'; dash(P, w, '#000', []); g.globalCompositeOperation = 'source-over'; }, M = N.filter(r => r.c < 5).sort((a, b) => b.c - a.c || a.w - b.w);
+  M.forEach(r => { wipe(r.P, r.w); const w = r.w - .8; if (r.c < 2) { const n = max(1, r.L || 2); for (let i = 1; i < n; i++) !r.one && i * 2 === n ? null : dash(off(r.P, -w / 2 + w * i / n), .15, WHITE, [3, 6], r.s); if (r.one) { dash(off(r.P, w / 2), .15, YELLOW, []); dash(off(r.P, -w / 2), .15, WHITE, []); } else for (const d of [.13, -.13]) dash(off(r.P, d), .12, YELLOW, []); } else if (r.c === 2) dash(r.P, .14, WHITE, [3, 5], r.s); });
+  // plain asphalt where two bigger roads cross
+  const met = new Map(), cross = []; N.forEach((r, i) => { if (r.c < 3) r.P.forEach((p, j) => { const a = r.P[j ? j - 1 : 0], b = r.P[j ? j : 1], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, q = Math.round(p[0] * 2) + '_' + Math.round(p[1] * 2); (met.get(q) || met.set(q, []).get(q)).push([p, (b[0] - a[0]) / l, (b[1] - a[1]) / l, r.w / 2, i, j]); }); });
+  g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
+  for (const A of met.values()) for (let i = 1; i < A.length; i++) for (let j = 0; j < i; j++) { const [p, ax, ay, aw, ai, an] = A[i], [, bx, by, bw, bi, bn] = A[j], s = Math.abs(ax * by - ay * bx); if (ai === bi || s < .5) continue; const u = (bw + 1) / s, v = (aw + .3) / s; g.beginPath(); [[1, 1], [1, -1], [-1, -1], [-1, 1]].forEach(([m, n], q) => g[q ? 'lineTo' : 'moveTo']((p[0] + ax * u * m + bx * v * n) * k, (T - p[1] - ay * u * m - by * v * n) * k)); g.closePath(); g.fill();
+    if (s > .8) { const c = Math.abs(ax * bx + ay * by); const line = Math.min(14, max(...A.map(q => q[3])) + 1.5) - .9; for (const [n, m, d] of [[ai, an, (bw + c * aw) / s], [bi, bn, (aw + c * bw) / s]]) if (line > d - .1) cross.push([p, n, m, line]); } }
+  g.globalCompositeOperation = 'source-over';
+  // zebra crossings just before such a junction, only where the whole crossing lies on its own road
+  const walk = (P, j, e, d) => { for (let i = j; P[i + e]; i += e) { const a = P[i], b = P[i + e], l = hypot(b[0] - a[0], b[1] - a[1]) || .01; if (d <= l) return [a[0] + (b[0] - a[0]) / l * d, a[1] + (b[1] - a[1]) / l * d, (b[0] - a[0]) / l, (b[1] - a[1]) / l]; d -= l; } return null; };
+  const on = (r, x, y) => { for (let i = 1; i < r.P.length; i++) { const a = r.P[i - 1], b = r.P[i], X = b[0] - a[0], Y = b[1] - a[1], f = max(0, Math.min(1, ((x - a[0]) * X + (y - a[1]) * Y) / (X * X + Y * Y || 1))); if (hypot(a[0] + X * f - x, a[1] + Y * f - y) < r.w / 2 - .1) return true; } return false; }, made = [];
+  for (const [p, i, j, d] of cross) for (const e of [1, -1]) { const r = N[i]; if (r.w < 6 || rnd(Math.round(p[0] + ox) * .37 + Math.round(p[1] + oy) + e * 3 + r.w) > .6) continue; const a = walk(r.P, j, e, d), b = walk(r.P, j, e, d + 3), z = walk(r.P, j, e, d + 9); if (!a || !b || !z || a[2] * b[2] + a[3] * b[3] < .99) continue;
+    const h = r.w / 2 - .4, spots = [a, b].flatMap(q => [-h, 0, h].map(o => [q[0] - a[3] * o, q[1] + a[2] * o])); if (made.some(q => hypot(q[0] - a[0], q[1] - a[1]) < r.w * .7) || N.some((o, n) => n !== i && o.c < 5 && spots.some(q => on(o, q[0], q[1])))) continue; made.push(a);
+    const at = f => [a[0] + a[2] * f, a[1] + a[3] * f]; wipe([at(-.5), at(3.9)], r.w); for (let q = -r.w / 2 + .7; q < r.w / 2 - .4; q += 1.1) dash(off([at(0), at(3)], q), .55, WHITE, []); }
+  g = ground; g.drawImage(sheet, 0, 0);
   g.restore(); (D.p || []).forEach(P => { g.beginPath(); sub(pts(P)); g.fillStyle = '#3fb0cc'; g.fill(); g.lineWidth = .6 * k; g.strokeStyle = '#e9e4d8'; g.stroke(); });
   return finish();
 }
