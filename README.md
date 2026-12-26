@@ -84,6 +84,9 @@ Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
 - Real (OpenStreetMap): city borders, building outlines, streets, bridges, rivers, creeks and names.
 - Estimated: most building heights and types, some road widths, bridge heights, and the terrain, which is cleaned from
   30 m data that also measures roofs and trees. Good for hills and valleys, not for flood depth, which comes from UP NOAH.
+- Bridges: `raise_roads` in `tools/tiles.py` lifts a bridge only where a road, a railway or a lower bridge passes below, and lets the height
+  fall off along the connected roads, so roads that meet always share one height. Real heights are not in the data.
+  Where a narrow bridge meets a wider one, it widens over its last stretch: a deck's width is then two numbers, `[start, end]`.
 - Invented: wall and roof colours, shop signs, nearly all trees, electric poles, every vehicle.
 - Borders on Manila Bay and Laguna de Bay run far out over the water. They are trimmed to 220 m from the shore.
 
@@ -100,6 +103,16 @@ Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
   each appears. To make one more common, raise its number.
 - The numbers are units sold in the Philippines in 2025 where published: Toyota and Mitsubishi per model, and the Ford Everest. Ranger,
   Navara, Ertiga, City, both BYDs and all motorcycles are estimates. Sales are not the same as cars on the road, which are often older.
+- Up close, cars and motorcycles have smooth, curved bodies. `public/src/traffic/smooth.js` builds them from curves and paints windows, lamps and
+  door lines by code onto a texture; `models.js` holds the curves and paint of each car, `service.js` those of the government vehicles, and
+  `public/src/people/bikes.js` the panels and wheels of the motorcycles. Shapes follow photos by eye; no photo is used and there are no badges.
+- Jeepneys, buses, L300s and all trucks are free models that we repainted, stripped of brand names and simplified. They are in `public/vehicles/`
+  (5 MB, each loaded when the first one comes near); `kits.js` loads them and says where their lamps, plates, wheels and seats are. Until
+  then, and if loading fails, the simple shapes of `cars.js` are drawn.
+- Jeepneys and L300s carry passengers: realistic ones near the camera, simple ones farther away (`seatCrowd` in `people/riders.js`). How full they are is invented.
+- Government and service vehicles (police, barangay, ambulance, rescue, fire, garbage, tow) carry plain words only, no official seals or unit
+  names. How often they appear is an estimate (`fleet.js`, and `SERVICE` in `traffic.js`). They need no plate check and may use roads closed to
+  trucks, but otherwise drive like everyone else.
 - `public/src/traffic/cars.js` (`SPEC`) and `public/src/people/figures.js` (`BIKES`) hold the shapes: sizes are real where found, wheelbases of some
   motorcycles are estimates, lamps, grilles and lines are approximate, and there are no badges.
 
@@ -117,6 +130,8 @@ Checks: `python3 tools/check.py borders` and `python3 tools/check.py isolation`.
 | Streets, buildings, water, rail, borders | Geofabrik Philippines extract (OpenStreetMap) | ODbL, credit required |
 | Elevation | Copernicus DEM GLO-30, tiles N14E120 and N14E121 | free, credit required |
 | Flood depth | UP NOAH flood hazard maps for Metro Manila, 5, 25 and 100-year rain | ODbL, credit required |
+| People close to the camera | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars, changed | MIT, licence text in `public/people/LICENSE.txt` |
+| Jeepney, bus, L300, box truck, wing van, dump, garbage, fire and tow truck | six free models from Sketchfab, changed | CC BY 4.0, credit required: `public/vehicles/LICENSE.txt` and the line at the bottom of the map |
 
 `data/` holds downloads and work files and stays out of git. `prototype/` is the first Mandaluyong version.
 
@@ -199,6 +214,11 @@ Check traffic in a flood: `node tools/check_flood.mjs 121.0104 14.6243 august`.
 **Number coding and truck ban.** `public/src/traffic/rules.js` holds the days, hours, plate digits and holidays. Cars and vans with a coded
 plate stay away during coding hours; trucks stay off main roads during the ban, and off EDSA all day. Published truck ban hours
 differ between sources, so check them with the MMDA. Dates of moved holidays are added by hand.
+
+**People.** Within about 40 m of the camera people are realistic: 11 bodies in `public/people/` (4 MB, loaded one by one when someone comes
+near). `public/src/people/real.js` loads them and works out their walk, `bodies.js` holds sizes, joints and colours. Farther away, and for
+all shadows, the simple figures of `figures.js` stand in, in the same clothes. Prints and logo-like marks were removed. `riders.js`
+puts the same people on motorcycles and tricycles, with helmets. Traffic enforcers and passengers inside vehicles are still simple figures.
 
 **Stops.** Buses and jeepneys pull over at mapped stops, jeepneys also just past corners. How long they wait is an estimate.
 

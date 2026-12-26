@@ -82,7 +82,7 @@ def walks(W, nodes, runs, low, solid, hard, posts, shops, outline, out, S, sprea
                     d = shapely.distance(shapely.points(C), shapely.intersection(rays, g))
                     free = np.minimum(free, np.where(np.isnan(d), cap, d))
                 free = np.minimum(free, np.minimum(np.r_[free[1:], free[-1]], np.r_[free[0], free[:-1]]))
-                up = np.ones(n, int) if lift is None else (~shapely.contains_xy(lift, *(C + N * .1).T)).astype(int)
+                up = np.ones(n, int) if lift is None else (~shapely.contains_xy(lift, *(C + N * .3).T)).astype(int)
                 V = [(round(x * 10), round(y * 10), int(f * 10), int(u)) for (x, y), f, u in zip(C, free, up)]
                 keep, last = [0], 0             # leave out points that say nothing new
                 for i in range(1, n - 1):

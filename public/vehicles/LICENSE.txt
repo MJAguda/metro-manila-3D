@@ -1,0 +1,21 @@
+The vehicles in this folder are changed versions of free 3D models: repainted, brand names and badges removed, resized,
+simplified, and partly rebuilt. The makers do not endorse this map. Every model is licensed under Creative Commons Attribution 4.0
+(http://creativecommons.org/licenses/by/4.0/).
+
+Jeepney:
+This work is based on "Jeepney (BiyaheLink)" (https://sketchfab.com/3d-models/jeepney-biyahelink-a4c013d97b9c413d9d4c9a8c89db9520) by lancemd15 (https://sketchfab.com/lancemd15) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Bus:
+This work is based on "Generic Town Bus" (https://sketchfab.com/3d-models/generic-town-bus-14fe03d792914d51b6c6250b393c44fd) by own.guest (https://sketchfab.com/own.guest) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+L300 van (the passenger body is ours):
+This work is based on "L300 Kei Japanese Pickup Truck" (https://sketchfab.com/3d-models/l300-kei-japanese-pickup-truck-73f0c243969b47dba7cc12756319ebb9) by kusuma844 (https://sketchfab.com/kusuma844) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Box truck:
+This work is based on "LCT 3000 '95 - Low poly model" (https://sketchfab.com/3d-models/lct-3000-95-low-poly-model-663a0953c038434a918cb85725c88ffa) by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Dump truck, wing van (its box is ours) and garbage truck:
+This work is based on "Maintenance vehicles" (https://sketchfab.com/3d-models/maintenance-vehicles-601a416ce706453e8230b3b4c837ce84) by OndyRen (https://sketchfab.com/saurondra) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Fire truck and tow truck:
+This work is based on "Generic civil service vehicles pack" (https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465) by Comrade1280 (https://sketchfab.com/comrade1280) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

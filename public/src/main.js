@@ -11,7 +11,7 @@ import { RAIL } from './map/railway.js';
 import { BASE, BLOCK, MARK, MARKS, SUP, TILE, loadSky, loaded, stream, tilesAt } from './map/tiles.js';
 import { crowdSize, heads_ } from './panels/census.js';
 import { clock, mode, notes, setTime } from './panels/clock.js';
-import { FOLK, MEN } from './people/crowd.js';
+import { BODIES, FOLK, MEN, REAL } from './people/crowd.js';
 import { FLOW } from './traffic/flow.js';
 import { LiveMap } from './traffic/livemap.js';
 import { RIDING, onRoad, traffic } from './traffic/vehicles.js';
@@ -59,4 +59,4 @@ size(); setTime('now'); heads_(); setInterval(crowdSize, 1000); go(...VIEWS.over
 const all = SUP.map(s => loadSky(s).then(() => { say(`Raising the city… ${round(loaded / SUP.length * 100)}%`); }));
 for (const c of CITYS) try { c.look.extras?.({ THREE, scene, place: at, landmark: (o, draw) => { const q = landmark({ scene, ground: H, lit: U.lit, sky: U.skyC, ...o }, draw); q.geometry.computeBoundingBox(); MARKS.push({ q, b: q.geometry.boundingBox.clone().expandByScalar(o.clear || 0) }); return q; } }); } catch (e) { console.error(`${c.slug}/look.js extras:`, e); }
 MARK.setup = performance.now(); await Promise.all(all); MARK.done = performance.now(); $('load').remove(); requestAnimationFrame(loop);
-Object.assign(window, { READY: true, MAP: { scene, MARK, RAIL, FLOW, FOLK, MEN, RIDING, LIVE, WORKS, TRIP, RAIN, FLOOD, setTime, NAMES, BLOCK, SUP, tilesAt, CITYS, go, light, setWalk, nearestRoad, camera, controls, renderer, TILE, H, U, meta, box: meta.box, info: () => ({ fps: round(1 / FT), PR, tris: renderer.info.render.triangles, calls: renderer.info.render.calls, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, waiting: jobs.size + queue.length, tiles: TILE.filter(t => t.g).length, near: TILE.filter(t => t.n).length, sharp: TILE.filter(t => t.size === 2048).length, cars: FLOW.cars.length, onRoad, heap: round((performance.memory?.usedJSHeapSize || 0) / 1e6), counts: meta.counts }) } });
+Object.assign(window, { READY: true, MAP: { scene, MARK, RAIL, FLOW, FOLK, MEN, BODIES, REAL, RIDING, LIVE, WORKS, TRIP, RAIN, FLOOD, setTime, NAMES, BLOCK, SUP, tilesAt, CITYS, go, light, setWalk, nearestRoad, camera, controls, renderer, TILE, H, U, meta, box: meta.box, info: () => ({ fps: round(1 / FT), PR, tris: renderer.info.render.triangles, calls: renderer.info.render.calls, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, waiting: jobs.size + queue.length, tiles: TILE.filter(t => t.g).length, near: TILE.filter(t => t.n).length, sharp: TILE.filter(t => t.size === 2048).length, cars: FLOW.cars.length, onRoad, heap: round((performance.memory?.usedJSHeapSize || 0) / 1e6), counts: meta.counts }) } });

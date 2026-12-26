@@ -74,7 +74,8 @@ def main():
             for nm in 'du':
                 for r in D.get(nm, []):
                     P = [(i * T + r[k] / 10, j * T + r[k + 1] / 10, r[k + 2] / 10) for k in range(2, len(r) - 2, 3)]
-                    if len(P) > 1: decks.append((P, r[1] / 20, LineString([p[:2] for p in P]).buffer(r[1] / 20 + .4, cap_style='flat')))
+                    w_ = max(r[1]) if isinstance(r[1], list) else r[1]                        # [start, end] where a bridge widens
+                    if len(P) > 1: decks.append((P, w_ / 20, LineString([p[:2] for p in P]).buffer(w_ / 20 + .4, cap_style='flat')))
     laneT, deckT = STRtree(lanes), STRtree([d[2] for d in decks])
     over = lambda q, x, y: min(decks[q][0], key=lambda p: (p[0] - x) ** 2 + (p[1] - y) ** 2)[2]
     roadLayer = [(LineString(w[1]), num(w[2].get('layer'))) for w in data['ways'] if w[2].get('highway') and num(w[2].get('layer')) and len(w[1]) > 1]

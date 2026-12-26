@@ -19,6 +19,7 @@ const WHERE = { motorcycle: [1, .8, .5, .09, 0], car: [1, .8, .45, .07, 0], bus:
 //   buses: a rough guess, no published total was found
 export const estimate = busy => { const n = { motorcycle: 1674646 * .0707, car: (3634233 - 1674646) * .0707, bus: 3000, jeepney: 22284 * .7, tricycle: 90000 * .7 }; for (const k in n) n[k] = Math.round(n[k] * busy / 100) * 100; return n; };
 const counted = c => c.k === 'van' || c.k === 'truck' ? 'car' : c.k; // vans and trucks are part of the cars
+const SERVICE = .004; // fire, garbage and tow trucks among the cars: estimated
 const TRUCK = [.07, .05, .012, 0, 0]; // how many of them are trucks, by size of road: estimated
 const DWELL = { bus: [9, 12], jeepney: [5, 9] }, CALLS = { bus: .7, jeepney: .4 }; // seconds at a stop, at least and on top; how many stops they serve: estimated
 const KMH = [60, 40, 30, 20, 50], HEAVY = [50, 30, 30, 20, 50];
@@ -44,7 +45,7 @@ export class Traffic {
   // water came or went: those on flooded roads leave, everyone else thinks again about the way
   flooded() { this.trips = []; for (const c of this.cars) if (!c.dead) { if (c.go && c.r.length && this.barred(c, c.r[0].e)) { this.drop(c); continue; } c.trip = null; c.r.length = min(c.r.length, c.go ? 1 : 0); } this.obey(); this.recount(this.count); }
   can(c, e) {
-    if (this.barred(c, e)) return false; const k = c.k === 'van' ? 'car' : c.k; if (k === 'truck') return e.c < 3 && !(e.shut & 28) && !(this.rules.truck && e.c < 2 && !(e.shut & 1)); if (this.routes && (k === 'bus' || k === 'jeepney')) return !!e.lines?.[k]; if (e.c === 4) return k === 'bus'; if (k === 'bus') return e.c <= 1; if (k === 'jeepney') return e.c <= 2;
+    if (this.barred(c, e)) return false; const k = c.k === 'van' || c.free ? 'car' : c.k; if (k === 'truck') return e.c < 3 && !(e.shut & 28) && !(this.rules.truck && e.c < 2 && !(e.shut & 1)); if (this.routes && (k === 'bus' || k === 'jeepney')) return !!e.lines?.[k]; if (e.c === 4) return k === 'bus'; if (k === 'bus') return e.c <= 1; if (k === 'jeepney') return e.c <= 2;
     return !e.shut || !(k === 'motorcycle' ? (e.shut & 1 && !c.big) || e.shut & 4 : k === 'tricycle' ? e.shut & 6 : e.shut & 4);
   }
   // ---- roads ----
@@ -299,13 +300,13 @@ export class Traffic {
   // after the count is changed by hand: add or take away at once, also in view
   recount(count) { this.count = count; if (!this.active.length) return; this.plans(); const n = this.tally(), L = this.cars.filter(c => !c.dead); for (let i = L.length; i > 1;) { const j = floor(this.random() * i--); [L[i], L[j]] = [L[j], L[i]]; } for (const c of L) { const k = counted(c); if (n[k] > this.goals[k]) { this.drop(c); n[k]--; } }
     for (const k of COUNTED) for (let t = (this.goals[k] - n[k]) * 4; t > 0 && n[k] < this.goals[k]; t--) { const e = this.pick(k); if (this.spawn(e, e.a0 + this.random() * (e.stop - e.a0), k)) n[k]++; } this.cars = this.cars.filter(c => !c.dead); }
-  spawn(e, s, k) {
-    if (k === 'car') { if (this.random() < TRUCK[e.c] && this.can({ k: 'truck' }, e)) k = 'truck'; else if (this.random() < .22) k = 'van'; }
+  spawn(e, s, k) { let own = null;
+    if (k === 'car') { if (this.random() < TRUCK[e.c] && this.can({ k: 'truck' }, e)) k = 'truck'; else if (e.c < 3 && this.random() < SERVICE) own = this.fleet?.('service', this.random()); else if (this.random() < .22) k = 'van'; if (own) k = 'truck'; }
     // the model decides the true length and width; who may use expressways rides a big bike
-    const big = k === 'motorcycle' && this.random() < .02, M = big ? { m: 'big' } : this.fleet?.(k, this.random()), l = M?.l || this.lengths[k], t = k === 'motorcycle' ? e.L + floor(this.random() * e.nb) : k === 'jeepney' || k === 'tricycle' ? 0 : floor(this.random() * e.L), T = e.tracks[t]; if (s < e.a0 + l * .8 || s > e.stop - l * .2 - 1 || T.some(o => abs(o.s - s) < (o.l + l) / 2 + 2.5)) return null;
+    const big = k === 'motorcycle' && this.random() < .02, M = big ? { m: 'big' } : own || this.fleet?.(k, this.random()), l = M?.l || this.lengths[k], t = k === 'motorcycle' ? e.L + floor(this.random() * e.nb) : k === 'jeepney' || k === 'tricycle' ? 0 : floor(this.random() * e.L), T = e.tracks[t]; if (s < e.a0 + l * .8 || s > e.stop - l * .2 - 1 || T.some(o => abs(o.s - s) < (o.l + l) / 2 + 2.5)) return null;
     const p = this.at(e, s, this.lane(e, t), {}), wb = l * .6, c = { id: this.nid++, k, l, m: M?.m || k, w: M?.w || KIND[k][0], s, v: min(KMH[e.c] / 12, (this.live && this.live(e)?.speed) || 99), a: 0, f: KIND[k][2] * (.86 + this.random() * .14), path: new Float32Array(24), pn: 0, to: null, held: 0, honked: -99, first: 0, dw: 0, vw: 0, aim: 0, swerve: 0, x: p.x, y: p.y, z: p.z, g: p.g, dx: p.dx, dz: p.dz, rx: p.x - p.dx * wb, rz: p.z - p.dz * wb, r: [], go: null, in: null, clear: 0, want: -1, hold: 0, rest: 1 + this.random() * 4, wait: 0, halt: 0, see: 1e9, seeV: 0, eye: null, ind: 0, tint: this.random(), brake: false, block: false, cell: -1, lag: 0, n: this.nid };
     if (this.hits(c, (c.x + c.rx) / 2, c.y, (c.z + c.rz) / 2, c.dx, c.dz, .4)) return null;
-    if (k === 'car' || k === 'van') do c.plate = floor(this.random() * 10); while (this.rules.digits?.includes(c.plate)); // number coding goes by the last digit
+    if (M?.svc) c.free = true; else if (k === 'car' || k === 'van') do c.plate = floor(this.random() * 10); while (this.rules.digits?.includes(c.plate)); // number coding goes by the last digit
     if (big) c.big = true; if (e.lines?.[k]) { c.line = e.lines[k][floor(this.random() * e.lines[k].length)]; c.leg = c.line.at.get(e.key)[0]; }
     this.put(c, e, t); this.file(c); this.cars.push(c); this.born++; return c;
   }

@@ -13,7 +13,9 @@ export class Walkers {
   spot(x, y) { for (let i = -3; i < 4; i++) for (let j = -3; j < 4; j++) { const s = this.spots.get((x + i) * 1048576 + y + j); if (s) return s; } const s = { x: x / 10, z: -y / 10, out: [] }; this.spots.set(x * 1048576 + y, s); return s; }
   piece(o, a, b) { const C = [0]; for (let i = 1; i < o.P.length; i++) C.push(C[i - 1] + hypot(o.P[i][0] - o.P[i - 1][0], o.P[i][1] - o.P[i - 1][1])); let X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9; for (const [x, z] of o.P) { X0 = min(X0, x); X1 = max(X1, x); Z0 = min(Z0, z); Z1 = max(Z1, z); } Object.assign(o, { C, T: C[C.length - 1], a, b, bb: [X0, X1, Z0, Z1], on: false }); if (o.T < .05 && a === b) return; a.out.push(o); if (a !== b) b.out.push(o); this.pieces.push(o); }
   add(D) {
-    for (const r of D.s) { let x = 0, y = 0; const P = [], room = [], up = [], K = []; for (let i = 2; i < r.length; i += 4) { x += r[i]; y += r[i + 1]; P.push([x / 10, -y / 10]); K.push([x, y]); room.push(r[i + 2] / 10); up.push(r[i + 3]); } this.piece({ kind: 0, busy: r[0] / 100, sg: r[1], P, room, up }, this.spot(...K[0]), this.spot(...K[K.length - 1])); }
+    for (const r of D.s) { let x = 0, y = 0; const P = [], room = [], up = [], K = []; for (let i = 2; i < r.length; i += 4) { x += r[i]; y += r[i + 1]; P.push([x / 10, -y / 10]); K.push([x, y]); room.push(r[i + 2] / 10); up.push(r[i + 3]); }
+      // in small streets the walking line is the road's edge itself: beyond it is always sidewalk, on it is road
+      const small = max(...room) <= .6; if (small) up.fill(1); this.piece({ kind: 0, step: small ? 0 : -.12, busy: r[0] / 100, sg: r[1], P, room, up }, this.spot(...K[0]), this.spot(...K[K.length - 1])); }
     for (const [way, a, b, c, d, painted] of D.x) this.piece({ kind: 1, way, painted, sg: 1, P: [[a / 10, -b / 10], [c / 10, -d / 10]] }, this.spot(a, b), this.spot(c, d));
     for (const [a, b, c, d] of D.l) this.piece({ kind: 2, sg: 1, P: [[a / 10, -b / 10], [c / 10, -d / 10]] }, this.spot(a, b), this.spot(c, d));
     for (const [x, y, r] of D.o) this.post(this.posts, x / 10, -y / 10, r / 100);
@@ -81,13 +83,13 @@ export class Walkers {
     let hx = gx, hz = gz; if (w.at_ && w.then) { const e = w.dir > 0 ? w.p.b : w.p.a, f = w.then.p.a === e ? w.then.p.b : w.then.p.a, l = hypot(f.x - e.x, f.z - e.z) || 1; hx = (f.x - e.x) / l; hz = (f.z - e.z) / l; } else if (moved < 1e-4) { hx = w.dx; hz = w.dz; }
     const t = min(1, dt * 7), X = mix(w.dx, hx, t) + (w.dx * hx + w.dz * hz < -.9 ? -w.dz * .2 : 0), Z = mix(w.dz, hz, t) + (w.dx * hx + w.dz * hz < -.9 ? w.dx * .2 : 0), l = hypot(X, Z) || 1; w.dx = X / l; w.dz = Z / l;
     const real = moved / dt; w.go_ += (real - w.go_) * min(1, dt * 6); w.phase += cadence(w.go_) * dt; w.wait = moved < .1 * dt && w.pause <= 0 ? w.wait + dt : max(0, w.wait - dt * 4);
-    this.at(w.p, w.s, w.u, q); const lift = w.cross ? 0 : q.up && w.u > -.12 ? CURB : 0; w.lift += clamp(lift - w.lift, -dt * .6, dt * .6); w.y = this.height(w.x, w.z) + w.lift;
+    this.at(w.p, w.s, w.u, q); const lift = w.cross ? 0 : q.up && w.u > (w.p.step ?? -.12) ? CURB : 0; w.lift += clamp(lift - w.lift, -dt * .6, dt * .6); w.y = this.height(w.x, w.z) + w.lift;
     if (!w.at_ && w.wait > 3 + (w.id & 3)) this.around(w); // no way through here: turn back
   }
   // ---- how many, and where ----
   share(p) { return p.kind ? 0 : p.T * p.busy * RATE * this.level; }
   spawn(p, s) { const w = { k: 'person', id: -(++this.nid), l: SIZE, w: SIZE, p, s, dir: this.random() < .5 ? 1 : -1, like: 0, u: 0, x: 0, y: 0, z: 0, rx: 0, rz: 0, dx: 1, dz: 0, v: 0, g: 0, go_: 0, pace: 1 + this.random() * .5, phase: this.random() * 6.3, wait: 0, pause: this.random() < .1 ? 5 + this.random() * 25 : 0, push: 0, slow: 1, lift: 0, age: 0, crossed: this.random() * 20, cross: false, then: null, held: false, at_: false, eye: null, go: null, dead: false, cell: -1, tint: this.random(), tint2: this.random(), tall: .93 + this.random() * .12, dark: this.dark };
-    const o = this.at(p, s, 0, {}); w.like = w.u = o.room * (.1 + this.random() * .85); this.at(p, s, w.u, o); w.x = w.rx = o.x; w.z = w.rz = o.z; w.lift = o.up && w.u > -.12 ? CURB : 0; w.y = this.height(w.x, w.z) + w.lift; w.dx = -o.nz * w.dir * p.sg; w.dz = o.nx * w.dir * p.sg; w.v = w.go_ = w.pause ? 0 : w.pace;
+    const o = this.at(p, s, 0, {}); w.like = w.u = o.room * (.1 + this.random() * .85); this.at(p, s, w.u, o); w.x = w.rx = o.x; w.z = w.rz = o.z; w.lift = o.up && w.u > (p.step ?? -.12) ? CURB : 0; w.y = this.height(w.x, w.z) + w.lift; w.dx = -o.nz * w.dir * p.sg; w.dz = o.nx * w.dir * p.sg; w.v = w.go_ = w.pause ? 0 : w.pace;
     let ok = true; for (const c of this.traffic.around(w.x, w.z)) if (abs(c.y - w.y) < 2.4 && (c.k === 'person' ? hypot(c.x - w.x, c.z - w.z) < .6 : touch(w.x, w.z, 1, 0, .4, .4, (c.x + c.rx) / 2, (c.z + c.rz) / 2, c.dx, c.dz, c.l / 2, c.w / 2))) { ok = false; break; } if (ok) this.solid(w.x, w.z, q => { if (hypot(q[0] - w.x, q[1] - w.z) < q[2] + .25) ok = false; });
     if (!ok || this.wet && this.wet(w.x, w.z) > .6) return null; this.traffic.file(w); this.people.push(w); return w; }
   drop(w) { this.traffic.unfile(w); w.dead = true; }

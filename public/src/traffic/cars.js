@@ -3,6 +3,8 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ball, box, finish, PAINT, TOP, LEGS, tube } from '../people/figures.js';
 import { cos, sin, PI, max } from '../core/common.js';
+import { SMOOTH, smooth } from './smooth.js';
+import { BASE, parts, trucks } from './service.js';
 const GLASS = { c: '#1a242c' }, DARK = { c: '#141517' }, TRIM = { c: '#26282b' }, CHROME = { c: '#b9bdc0' }, LENS = { c: '#e6ebee' }, RED = { c: '#8f1512' }, P = { slot: PAINT }, S1 = { slot: TOP }, S2 = { slot: LEGS };
 // a body through sections [x, bottom, top, half width at the bottom, half width at the top, corner size]
 function loft(L, q, o, corner = .12) {
@@ -139,10 +141,11 @@ function truck(q, kind) {
   G.push(box(.05, .26, W * .62, x0 + .005, sill - .3, 0, DARK), box(.12, .28, W * .95, x0 - .02, f - .32, 0, TRIM), ...both(s => [box(.04, .15, .3, x0 + .01, f - .06, s * h * .72, LENS), box(.05, .09, .12, x0 + .01, f - .2, s * h * .8, { c: '#d98a1f' }), box(.05, .12, .36, back - .02, deck - .12, s * h * .72, RED), tube([[x0 - .1, ct - .4, s * h * .9, .02], [x0 + .16, ct - .42, s * (h + .12), .02]], 5, DARK), box(.06, .42, .17, x0 + .16, ct - .66, s * (h + .12), DARK), box(L * .3, .3, .04, -.1, deck - .4, s * (h - .1), TRIM)]), plate(x0 + .05, f - .3), plate(back - .04, deck - .34), box(.06, .1, W * .9, back + .03, .55, 0, TRIM));
   return G;
 }
-export const CARS = Object.fromEntries(Object.entries({ ...Object.fromEntries(Object.keys(SPEC).map(k => [k, q => car(q, SPEC[k])])), l300, jeepney, bus, box: q => truck(q, 'box'), wing: q => truck(q, 'wing'), dump: q => truck(q, 'dump') }).map(([k, f]) => [k, [2, 1, 0].map(q => mergeGeometries(f(q).flat(9)))]));
-export const ROLL = { l300: .32, jeepney: .39, bus: .48, box: .4, wing: .5, dump: .5, ...Object.fromEntries(Object.entries(SPEC).map(([k, s]) => [k, s.r])) };
+const SERVICE = trucks({ loft, axles });
+export const CARS = Object.fromEntries(Object.entries({ ...Object.fromEntries(Object.keys(SPEC).map(k => [k, q => car(q, SPEC[k])])), ...Object.fromEntries(Object.entries(BASE).map(([k, b]) => [k, q => car(q, SPEC[b])])), ...SERVICE, l300, jeepney, bus, box: q => truck(q, 'box'), wing: q => truck(q, 'wing'), dump: q => truck(q, 'dump') }).map(([k, f]) => [k, [2, 1, 0].map(q => q && SMOOTH[k] ? smooth(k, q) : mergeGeometries(SERVICE[k] ? parts(f(q)) : f(q).flat(9)))]));
+export const ROLL = { fire: .5, tow: .4, garbage: .46, ...Object.fromEntries(Object.entries(BASE).map(([k, b]) => [k, SPEC[b].r])), l300: .32, jeepney: .39, bus: .48, box: .4, wing: .5, dump: .5, ...Object.fromEntries(Object.entries(SPEC).map(([k, s]) => [k, s.r])) };
 // where the lamps are: front and back x, height, distance from the middle
-export const LAMP = { l300: [2.18, .78, .6, -2.23, .72], jeepney: [3.21, .99, .66, -3.24, 1.02], bus: [5.69, .82, .86, -5.7, 1.05], box: [3.22, .69, .76, -3.23, .8], wing: [4.92, .89, .9, -4.93, 1.03], dump: [3.97, .89, .9, -3.98, 1.03], ...Object.fromEntries(Object.entries(SPEC).map(([k, s]) => [k, [s.L / 2 - .015, s.lamp[0], s.lamp[1], -s.L / 2 - .01, s.tail[1]]])) };
+export const LAMP = { fire: [4.17, .62, .88, -4.0, 1.15], tow: [3.16, .82, .72, -3.13, .8], garbage: [3.68, .84, .82, -3.63, .78], l300: [2.18, .78, .6, -2.23, .72], jeepney: [3.21, .99, .66, -3.24, 1.02], bus: [5.69, .82, .86, -5.7, 1.05], box: [3.22, .69, .76, -3.23, .8], wing: [4.92, .89, .9, -4.93, 1.03], dump: [3.97, .89, .9, -3.98, 1.03], ...Object.fromEntries(Object.entries(SPEC).map(([k, s]) => [k, [s.L / 2 - .015, s.lamp[0], s.lamp[1], -s.L / 2 - .01, s.tail[1]]])), ...Object.fromEntries(Object.entries(SMOOTH).map(([k, s]) => [k, s.lamp])) };
 // where the plate at the back sits: x, height
-export const PLATE = { l300: [-2.235, .92], box: [-3.25, .58], wing: [-4.95, .81], dump: [-4.0, .81], ...Object.fromEntries(Object.entries(SPEC).map(([k, s]) => [k, [-s.L / 2 - (s.kind === 'pickup' ? .009 : .019), s.kind === 'pickup' ? .62 : s.kind === 'sedan' ? .66 : .74]])) };
+export const PLATE = { l300: [-2.235, .92], box: [-3.25, .58], wing: [-4.95, .81], dump: [-4.0, .81], ...Object.fromEntries(Object.entries(SPEC).map(([k, s]) => [k, [-s.L / 2 - (s.kind === 'pickup' ? .009 : .019), s.kind === 'pickup' ? .62 : s.kind === 'sedan' ? .66 : .74]])), ...Object.fromEntries(Object.entries(SMOOTH).map(([k, s]) => [k, s.plate])) };
 export const tris = () => Object.fromEntries(Object.entries(CARS).map(([k, L]) => [k, L.map(g => g.index.count / 3)]));

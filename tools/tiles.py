@@ -7,7 +7,7 @@ Reads data/work/cities/<city>.pkl and that city's own city.json and edits.py. Wr
 public/cities/<city>/tiles/: area.json, ground.bin, <i>_<j>.json (near) and f_<I>_<J>.json (1 km, far away).
 Lengths are decimetres unless noted.
 """
-import collections, json, math, multiprocessing, os, pickle, re, runpy, sys, time
+import collections, heapq, json, math, multiprocessing, os, pickle, re, runpy, shutil, sys, time
 from pathlib import Path
 import numpy as np
 import shapely
@@ -18,7 +18,7 @@ from shapely.ops import unary_union
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
-from net import network
+from net import KEY, network
 from walks import walks
 ORIGIN, SCALE = (121.04, 14.57), (107757.0, 110631.0)
 T = 250                                         # tile size, metres
@@ -113,6 +113,94 @@ def dense(P, step=9):
     return out
 
 
+def raise_roads(W, G, rails):
+    """Heights: w['z'] is the ground (a bridge runs straight between its ends), w['Y'] what a road stands above it.
+    A bridge has to be high only where something passes below. From there the height falls off along the connected roads,
+    so roads that meet always meet at one height."""
+    use = [w for w in W.values() if w['c'] < 6]
+    span, layer = lambda w: w['t'].get('bridge', 'no') != 'no' and w['t'].get('tunnel') != 'yes', lambda w: max(1, num(w['t'].get('layer')) or 1)
+    low = [w for w in use if w['c'] < 4 and not span(w) and w['t'].get('tunnel') != 'yes']
+    below = [(LineString(w['P']), w['w'], 0, w) for w in low] + [(l, 5, k, None) for l, k in rails]
+    held = {}                                   # where a road joins a bridge halfway, it meets the deck
+    for w in sorted(W.values(), key=lambda w: w['c'] > 5 or not (span(w) or w['t'].get('tunnel') == 'yes')):
+        w['P'] = dense(w['P'])
+        w['z'] = [held[KEY(p)] if w['c'] < 6 and KEY(p) in held else G.at(*p) for p in w['P']]
+        if w['c'] < 6 and (span(w) or w['t'].get('tunnel') == 'yes'):
+            w['S'], D = 1, np.concatenate([[0], np.cumsum([math.dist(a, b) for a, b in zip(w['P'], w['P'][1:])])])
+            a, b = w['z'][0], w['z'][-1]
+            w['z'] = [a + (b - a) * d / (D[-1] or 1) for d in D]
+            for p, z in zip(w['P'], w['z']): held.setdefault(KEY(p), z)
+    # ---- what must be high: points of a bridge above a road, a railway or a lower bridge ----
+    up, down = {}, {}
+    for level in sorted({layer(w) for w in use if span(w)}):
+        tree, now = STRtree([q[0] for q in below]), []
+        for w in use:
+            if not span(w) or layer(w) != level: continue
+            here, top = LineString(w['P']), 0
+            near = [below[i] for i in tree.query(here.buffer(w['w'] / 2 + 14), 'intersects') if below[i][3] is None or not set(below[i][3]['N']) & set(w['N'])]
+            near = [q for q in near if q[2] < level or q[3] is None and q[2] <= level - 1]
+            # where they really cross: a street that only touches the end of the bridge does not count
+            own_ = {KEY(p) for p in w['P']}
+            ends = shapely.multipoints([w['P'][0], w['P'][-1]])
+            near = [(*q[:3], [x for x in shapely.get_coordinates(here.intersection(q[0])).tolist() if KEY(x) not in own_ and (ends.distance(Point(x)) > 6 or q[0].distance(ends) > .5)]) for q in near]
+            under = [here.length > 60 and here.intersection(q[0].buffer((w['w'] + q[1]) / 2 - 1.5, cap_style='flat')).length > 40 for q in near]
+            for i, p in enumerate(w['P']):
+                a, b, h = w['P'][max(0, i - 1)], w['P'][min(i + 1, len(w['P']) - 1)], .5
+                for (line, wide, rank, meet), beside in zip(near, under):
+                    d = line.distance(Point(p))
+                    if d > (w['w'] + wide) / 2 + 3: continue
+                    s = line.project(Point(p)); u, v = line.interpolate(max(0, s - 2)), line.interpolate(s + 2)
+                    along = abs(math.sin(math.atan2(b[1] - a[1], b[0] - a[0]) - math.atan2(v.y - u.y, v.x - u.x))) < .42
+                    if d < (w['w'] + wide) / 2 - 1.5 and beside if along else any(math.dist(p, x) < (w['w'] + wide) / 2 + 9 for x in meet): h = max(h, math.ceil(2 * (G.at(*p) + 6.2 * (rank + 1) - w['z'][i])) / 2); top = max(top, rank + 1)
+                k = KEY(p); up[k] = max(up.get(k, 0), h)
+            now.append((here, w['w'], max(1, top), w))
+        below += now
+    for w in use:
+        if w['t'].get('tunnel') == 'yes' and w['c'] < 5:
+            w['H'] = -5.6
+            for p in w['P']: down[KEY(p)] = 5.6
+    # ---- the roads as a graph: length of every step, and shorter on bridges, which keep their height longer ----
+    G_, arms, fixed = collections.defaultdict(list), collections.defaultdict(set), set()
+    main = {KEY(p) for w in use if w['c'] < 5 for p in w['P']}                # driveways stay on the ground beside a ramp
+    for w in use:
+        K, s = [KEY(p) for p in w['P']], .3 if span(w) else 1
+        if w['S']: fixed.update(K)
+        for a, b in zip(K, K[1:]):
+            d = math.dist(a, b) / 100
+            if w['c'] < 5 or w['S'] or a not in main: G_[a].append((b, d, d * s))
+            if w['c'] < 5 or w['S'] or b not in main: G_[b].append((a, d, d * s))
+            if w['c'] < 5: arms[a].add(b); arms[b].add(a)
+    cross = [k for k, n in arms.items() if len(n) > 2 and k not in fixed]       # a junction on the ground stays there if it can
+
+    def spread_(start, step, end):
+        """The lowest value at every point: start values, growing by step(length, length on bridges) per step, up to end."""
+        best, heap = {}, [(v, k) for k, v in start.items()]
+        heapq.heapify(heap)
+        while heap:
+            v, k = heapq.heappop(heap)
+            if k in best: continue
+            best[k] = v
+            for q, d, e in G_[k]:
+                if q not in best and v + step(d, e) < end: heapq.heappush(heap, (v + step(d, e), q))
+        return best
+
+    def field(must):
+        if not must: return {}
+        Y, most = collections.defaultdict(float), max(must.values())
+        for h in set(must.values()):                                            # a climb of about 6 %
+            for k, d in spread_({k: 0 for k, v in must.items() if v == h}, lambda d, e: e, 16 * h).items():
+                q = 1 - d / (16 * h); Y[k] = max(Y[k], h * q * q * (3 - 2 * q))
+        least = spread_({k: -v for k, v in must.items()}, lambda d, e: .12 * d, 0)       # 12 % where a junction is close
+        cap = spread_({k: max(0, -least.get(k, 0)) for k in cross if k in Y}, lambda d, e: .12 * d, most)
+        return {k: min(y, cap.get(k, 1e9)) for k, y in Y.items()}
+    up, down = field(up), field(down)
+    for w in W.values(): w['Y'] = [up.get(KEY(p), 0) - down.get(KEY(p), 0) if w['c'] < 6 else 0 for p in w['P']]
+    for w in use:
+        if w['c'] == 5 and not w['S']:
+            for i, j in ((0, 1), (-1, -2)):
+                if KEY(w['P'][i]) in main: w['Y'][i] = w['Y'][j]
+
+
 def roads(data, area, G, edits):
     W, at = {}, collections.defaultdict(list)
     for id_, P, t, refs in data['ways']:
@@ -129,58 +217,7 @@ def roads(data, area, G, edits):
         if c < 6:
             at[refs[0]].append(W[id_])
             at[refs[1]].append(W[id_])
-    # tight lanes: a residential street hemmed in by buildings is drawn narrower
-    ground = [w for w in W.values() if w['c'] < 6 and not (w['t'].get('bridge') or w['t'].get('tunnel'))]
-    tree = STRtree([LineString(w['P']) for w in ground])
-    for w in W.values():
-        t = w['t']
-        if w['c'] > 5:
-            continue
-        if t.get('tunnel') == 'yes':
-            w['H'], w['S'] = -5.6 if w['c'] < 5 else 0, 1
-        elif t.get('bridge', 'no') != 'no':
-            ln = LineString(w['P'])
-            core = LineString([ln.interpolate(f, normalized=True) for f in (.12, .5, .88)])
-            over = any(ground[i]['c'] < 4 and ground[i]['N'][0] not in w['N'] and ground[i]['N'][1] not in w['N'] for i in tree.query(core, 'intersects'))
-            w['H'], w['S'] = (6.2 * max(1, num(t.get('layer')) or 1) if over else .5), 1
-    for w in W.values():
-        w['P'] = dense(w['P'])
-        w['z'] = [G.at(*p) for p in w['P']]
-        if w['S']:                              # a deck runs straight between its ends, not down into the river
-            D = np.concatenate([[0], np.cumsum([math.dist(a, b) for a, b in zip(w['P'], w['P'][1:])])])
-            a, b = w['z'][0], w['z'][-1]
-            w['z'] = [a + (b - a) * d / (D[-1] or 1) for d in D]
-        w['Y'] = [w['H']] * len(w['P'])
-    ang = lambda a, b: abs((a - b + math.pi) % (2 * math.pi) - math.pi)
-
-    def head(w, node):
-        P = w['P'] if w['N'][0] == node else w['P'][::-1]
-        q = P[min(1, len(P) - 1)]
-        return math.atan2(q[1] - P[0][1], q[0] - P[0][0])
-    for s in [w for w in W.values() if abs(w['H']) > 1]:
-        reach = 16 * abs(s['H'])                # about a 6% climb
-        for node in s['N']:
-            if any(o is not s and o['H'] * s['H'] > 1 for o in at[node]):
-                continue
-            cur, nd, d, n = s, node, 0, 0
-            while d < reach and n < 12:
-                n += 1
-                back = head(cur, nd) + math.pi
-                best = min(((ang(head(o, nd), back), i) for i, o in enumerate(at[nd]) if o is not cur and not o['H'] and o['c'] < 5), default=(9, 0))
-                if best[0] > .75:
-                    break
-                o = at[nd][best[1]]
-                fwd, pv = o['N'][0] == nd, None
-                for i in (range(len(o['P'])) if fwd else range(len(o['P']) - 1, -1, -1)):
-                    if pv is not None:
-                        d += math.dist(o['P'][i], o['P'][pv])
-                    pv = i
-                    q = max(0, 1 - d / reach)
-                    y = s['H'] * q * q * (3 - 2 * q)
-                    if abs(y) > abs(o['Y'][i]):
-                        o['Y'][i] = y
-                nd = o['N'][1] if fwd else o['N'][0]
-                cur = o
+    raise_roads(W, G, [(LineString(P), num(t.get('layer')) or 1) for _, P, t, refs in data['ways'] if t.get('railway') in ('rail', 'light_rail', 'subway', 'construction') and len(P) > 1 and t.get('bridge', 'no') != 'no'])
     return W
 
 
@@ -573,21 +610,35 @@ def build(name, only_roads=False):
             npole += 1
 
     # ---- raised and sunken roads, traffic paths ----
+    joins = collections.defaultdict(list)       # where just two bridges meet, the narrow one widens over its last 18 m
+    for w in W.values():
+        if w['c'] < 5:
+            for p in (w['P'][0], w['P'][-1]): joins[KEY(p)].append(w)
+            for p in w['P'][1:-1]: joins[KEY(p)] += [w, w]
+    goal = {k: max(q['w'] for q in v) for k, v in joins.items() if len(v) == 2 and v[0] is not v[1] and abs(v[0]['w'] - v[1]['w']) > .4}
     for lst, nm in ((decks, 'd'), (ramps, 'u')):
         for r in lst:
             P = [(x, y, z) for (x, y), z in zip(r['P'], r['Z'])]
+            wide = [r['w']] * len(P)
+            for end, step in ((0, 1), (-1, -1)):
+                g = goal.get(KEY(P[end]), 0) if nm == 'd' and r['c'] < 5 else 0
+                if g > r['w']:
+                    wide[end] = g
+                    if len(P) > 3: wide[end + step] = (g + r['w']) / 2
             cur = []
-            for a, b in zip(P, P[1:]):          # each tile keeps the pieces that start in it
+
+            def put():
+                if not cur: return
+                (i, j), a, b = cur[0]
+                tiles[(i, j)][nm].append([r['c'], round(a * 10) if a == b else [round(a * 10), round(b * 10)]] + dm([(x - i * T, y - j * T, z) for x, y, z in cur[1]]))
+            for k, (a, b) in enumerate(zip(P, P[1:])):          # each tile keeps the pieces that start in it
                 if not own((a[0] + b[0]) / 2, (a[1] + b[1]) / 2):
-                    if cur: tiles[cur[0]][nm].append([r['c'], round(r['w'] * 10)] + dm([(x - cur[0][0] * T, y - cur[0][1] * T, z) for x, y, z in cur[1]]))
-                    cur = []
+                    put(); cur = []
                     continue
-                tk = key((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-                if cur and cur[0] == tk: cur[1].append(b)
-                else:
-                    if cur: tiles[cur[0]][nm].append([r['c'], round(r['w'] * 10)] + dm([(x - cur[0][0] * T, y - cur[0][1] * T, z) for x, y, z in cur[1]]))
-                    cur = [tk, [a, b]]
-            if cur: tiles[cur[0]][nm].append([r['c'], round(r['w'] * 10)] + dm([(x - cur[0][0] * T, y - cur[0][1] * T, z) for x, y, z in cur[1]]))
+                is_ = (key((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), wide[k], wide[k + 1])
+                if cur and cur[0] == is_ and is_[1] == is_[2]: cur[1].append(b)
+                else: put(); cur = [is_, [a, b]]
+            put()
     # columns: clear of the lanes on the ground and of lower raised roads
     levelT, raised = STRtree([LineString(r['P']).buffer(r['w'] / 2 + .4) for r in lev]), decks + ramps
     raisedT = STRtree([LineString(r['P']).buffer(r['w'] / 2 + .4) for r in raised])
@@ -662,7 +713,8 @@ def build(name, only_roads=False):
         text = json.dumps(tiles[(i, j)], separators=(',', ':'))
         (out / f'{i}_{j}.json').write_text(text)
         return len(text)
-    for f in out.glob('*'): f.unlink()
+    done, out = out, home / 'tiles.new'          # swapped in at the end, so an open map never finds half a city
+    shutil.rmtree(out, ignore_errors=True); out.mkdir()
     # ---- where people walk ----
     low = [LineString(r['P']).buffer(r['w'] / 2 + .3, quad_segs=3) for r in ramps if r['c'] < 5]
     low += [LineString([a, b]).buffer(r['w'] / 2 + .3, cap_style='flat') for r in decks for a, b, y, z in zip(r['P'], r['P'][1:], r['Z'], r['Z'][1:]) if a != b and min(y - G.at(*a), z - G.at(*b)) < 2.8]
@@ -683,6 +735,7 @@ def build(name, only_roads=False):
     meta = dict(title=conf['name'], tile=T, block=C, tiles=cells, blocks=blocks, box=B, view=[round(v) for v in main.bounds], ground=dict(x0=G.x0, y0=G.y0, nx=G.nx, ny=G.ny, step=10),
                 places=places, streets=streets, counts=dict(buildings=len(mine), knownHeights=known, trees=ntree, mappedTrees=known_trees, poles=npole, lights=net['lights'], sidewalkKm=ways['km'], crossings=ways['crossings']), roads=net['blocks'], walks=ways['blocks'])
     (out / 'area.json').write_text(json.dumps(meta, separators=(',', ':'), ensure_ascii=False), encoding='utf-8')
+    old = home / 'tiles.old'; shutil.rmtree(old, ignore_errors=True); done.rename(old); out.rename(done); shutil.rmtree(old)
     print(f'{name}: {time.time() - t0:.0f}s, {len(cells)} tiles, near {size / 1e6:.0f} MB, far {fsize / 1e6:.1f} MB', meta['counts'], {TYPES[k]: v for k, v in stats.most_common()}, f'{trimmed} buildings cut back from roads', f'LOST {lost}' if lost else '', flush=True)
 
 

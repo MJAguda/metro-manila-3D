@@ -21,6 +21,9 @@ const TILE = [], BLOCK = [], SUP = [], TMAP = new Map(), key = (i, j) => i * 409
 const DETAIL = WEAK ? 750 : 1700, WALLS = WEAK ? 2600 : 8000, SIMPLE = WEAK ? 3800 : 9000, BIG = 4;
 for (const c of CITYS) { const spot = n => (i, j) => ({ c, i, j, x: i * n, z: -j * n, cx: (i + .5) * n, cz: -(j + .5) * n, kids: [] }), t = c.meta.tiles.map(([i, j]) => ({ ...spot(T)(i, j), size: 0, want: 0 })), b = group(t, meta.block, spot(S)); b.forEach(q => { q.tiles = q.kids; }); TILE.push(...t); BLOCK.push(...b); SUP.push(...group(b, BIG, spot(S * BIG))); for (const q of t) { const k = key(q.i, q.j); TMAP.has(k) ? TMAP.get(k).push(q) : TMAP.set(k, [q]); } }
 const tilesAt = (x, z) => TMAP.get(key(floor(x / T), floor(-z / T))) || [];
+// is the road here drawn yet? Vehicles wait for it, or they would cross bridges that are not there
+const CELL = new Map(); for (const b of BLOCK) { const k = key(b.i, b.j); CELL.has(k) ? CELL.get(k).push(b) : CELL.set(k, [b]); }
+const paved = (x, z) => (CELL.get(key(floor(x / S), floor(-z / S))) || []).every(b => b.shown || b.far?.visible);
 let loaded = 0;
 // no tree grows through a landmark
 const MARKS = [], overgrown = (x, z, r) => RAIL?.covers(x, z) || MARKS.some(({ q, b }) => { const p = q.position, dx = x - p.x, dz = z - p.z, c = cos(q.rotation.y), s = sin(q.rotation.y), u = dx * c - dz * s, v = dx * s + dz * c; return u > b.min.x - r && u < b.max.x + r && v > b.min.z - r && v < b.max.z + r; });
@@ -52,4 +55,4 @@ function stream() { const c = camera.position, up = max(0, c.y - H(c.x, c.z)) * 
 // walls stop you in walk mode; canopies do not
 const hit = (F, x, y, info) => { for (let n = 0; n < F.length; n++) { const P = F[n]; if (info && info[n][1] === 12) continue; let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > y) !== (P[j + 1] > y) && x < (P[j] - P[i]) * (y - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c; if (c) return n + 1; } return 0; };
 const indoors = (x, z) => { for (const [a, b] of [[0, 0], [.4, 0], [-.4, 0], [0, .4], [0, -.4]]) { for (const t of tilesAt(x + a, z + b)) if (t.foot && hit(t.foot, (x + a - t.x) * 10, (t.z - z - b) * 10, t.about)) return true; } return false; };
-export { BASE, BLOCK, MARK, MARKS, SUP, TILE, hit, indoors, loadSky, loaded, stream, tilesAt };
+export { BASE, BLOCK, MARK, MARKS, SUP, TILE, hit, indoors, loadSky, loaded, paved, stream, tilesAt };

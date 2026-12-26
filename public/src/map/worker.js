@@ -7,10 +7,10 @@ const tile = (dir, k) => { const u = `${dir}/tiles/${k}.json`; if (!cache.has(u)
 const look = dir => { if (!looks.has(dir)) looks.set(dir, import(`${dir}/look.js`).then(l => makeLook(l.default)).catch(e => { console.error('look.js:', e); return makeLook(); })); return looks.get(dir); };
 const buffers = o => { const s = new Set(); const walk = v => { if (!v) return; if (ArrayBuffer.isView(v)) s.add(v.buffer); else if (v instanceof ImageBitmap) s.add(v); else if (typeof v === 'object') Object.values(v).forEach(walk); }; walk(o); return [...s]; };
 const mod = (a, n) => ((a % n) + n) % n, block = (dir, i, j) => fetch(`${dir}/tiles/f_${i}_${j}.json`).then(r => r.json());
-// a 4 km piece for the far distance: roofs are painted on the ground, only tall buildings are solid
+// a 4 km piece for the far distance: roofs are painted on the ground, only tall buildings and bridges are solid
 function sky(Ds, list, i0, j0, H, px, join) {
-  const n = 4, c = new OffscreenCanvas(px * n, px * n), g = c.getContext('2d'), M = { b: [], cut: [] };
-  list.forEach(([i, j], q) => { const D = Ds[q], a = i - i0, b = j - j0, dx = a * S * 10, dy = b * S * 10, move = (P, o) => P.map((v, k) => k < o ? v : v + ((k - o) % 2 ? dy : dx)); const im = paint(D, px, S, mod(i * 7 + j * 13, 97), { far: true, roof: roofPaint, join }); g.drawImage(im, a * px, (n - 1 - b) * px); im.close(); for (const d of D.b || []) if (d[1] > 220) M.b.push(move(d, 8)); for (const l of D.cut || []) M.cut.push(move(l, 1)); });
+  const n = 4, c = new OffscreenCanvas(px * n, px * n), g = c.getContext('2d'), M = { b: [], cut: [], d: [] };
+  list.forEach(([i, j], q) => { const D = Ds[q], a = i - i0, b = j - j0, dx = a * S * 10, dy = b * S * 10, move = (P, o) => P.map((v, k) => k < o ? v : v + ((k - o) % 2 ? dy : dx)); const im = paint(D, px, S, mod(i * 7 + j * 13, 97), { far: true, roof: roofPaint, join }); g.drawImage(im, a * px, (n - 1 - b) * px); im.close(); for (const d of D.b || []) if (d[1] > 220) M.b.push(move(d, 8)); for (const l of D.cut || []) M.cut.push(move(l, 1)); for (const d of D.d || []) if (d[0] < 3) M.d.push(d.map((v, k) => k < 2 || k % 3 === 1 ? v : v + (k % 3 === 2 ? dx : dy))); });
   const out = far(M, H, n * S, i0 * S, j0 * S, 200); out.image = c.transferToImageBitmap(); return out;
 }
 onmessage = async ({ data: m }) => {
