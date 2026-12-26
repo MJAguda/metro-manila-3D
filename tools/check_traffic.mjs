@@ -1,11 +1,11 @@
 // Runs the traffic by itself around one point and counts what must not happen. Needs the viewer's server running.
 //   node tools/check_traffic.mjs 121.0509 14.5817 [level 0-1] [seconds]
-const src = process.env.SRC || new URL('../public/src/', import.meta.url).href, { Traffic, estimate } = await import(src + 'traffic.js');
-const { draw } = await import(src + 'fleet.js');
+const src = process.env.SRC || new URL('../public/src/', import.meta.url).href, { Traffic, estimate } = await import(src + 'traffic/traffic.js');
+const { draw } = await import(src + 'traffic/fleet.js');
 const [lon, lat, level = .8, secs = 240] = process.argv.slice(2).map(Number), X = (lon - 121.04) * 107757, Z = -(lat - 14.57) * 110631, url = 'http://localhost:8840/cities/';
 let q = 7; const random = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
-const lanes = (await (await fetch(url + 'roads.json')).json()).laneMetres, T = new Traffic({ fleet: draw, lines: await (await fetch(url + 'routes.json')).json(), metres: lanes, count: estimate(level), lengths: { car: 4.4, van: 4.9, jeepney: 6.8, bus: 11.5, tricycle: 2.5, motorcycle: 2 }, radius: 850, random, seen: (x, y, z) => Math.hypot(x - X, z - Z) < 600 }); T.level = level;
-{ const { Enforcers } = await import(src + 'enforcers.js'); T.enforcers = new Enforcers(T); }
+const lanes = (await (await fetch(url + '../metro/roads.json')).json()).laneMetres, T = new Traffic({ fleet: draw, lines: await (await fetch(url + '../metro/routes.json')).json(), metres: lanes, count: estimate(level), lengths: { car: 4.4, van: 4.9, jeepney: 6.8, bus: 11.5, tricycle: 2.5, motorcycle: 2 }, radius: 850, random, seen: (x, y, z) => Math.hypot(x - X, z - Z) < 600 }); T.level = level;
+{ const { Enforcers } = await import(src + 'traffic/enforcers.js'); T.enforcers = new Enforcers(T); }
 for (const [c] of await (await fetch(url + 'index.json')).json()) { const m = await (await fetch(url + c + '/tiles/area.json')).json(); await Promise.all(m.roads.filter(([i, j]) => Math.abs((i + .5) * 1000 - X) < 1700 && Math.abs((j + .5) * 1000 + Z) < 1700).map(async ([i, j]) => T.add(await (await fetch(`${url}${c}/tiles/n_${i}_${j}.json`)).json()))); }
 let lost = 0, touching = 0, ran = 0, jumps = 0, snaps = 0, seen = 0, stuck = 0, v = 0, busy = 0, worst = 0, fast = 0; const why = {}, last = new Map(), drop = T.drop.bind(T), t0 = performance.now(), dt = 1 / 30;
 T.drop = c => { if (Math.hypot(c.x - X, c.z - Z) < 590) { lost++; const w = `${c.e.id} ${c.s.toFixed(0)}/${c.e.T.toFixed(0)} out${c.e.b.out.length} wait${c.wait.toFixed(0)} ${c.k}`; why[w] = 1; } drop(c); };

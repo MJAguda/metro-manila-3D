@@ -1,6 +1,6 @@
 """Public transport routes and road rules for traffic: python3 tools/routes.py   (after the cities, under a minute)
 
-Routes cross city borders, so like the railways they are not part of any one city. Everything goes to public/cities/routes.json:
+Routes cross city borders, so like the railways they are not part of any one city. Everything goes to public/metro/routes.json:
   ways    OpenStreetMap ids of the roads that are used below, which list them by their place in this list
   lines   [kind, number, name, road * 2 + direction, ...] for every bus and jeepney route mapped in OpenStreetMap, in driving order
   bans    roads closed to motorcycles under 400 cc, to tricycles, to private vehicles, to trucks all day; and roads for residents only
@@ -114,7 +114,7 @@ def main():
     out = dict(ways=ids, lines=[[k, r, n] + [at[w] * 2 + d for w, d in K] for k, r, n, K in lines], whole=whole,
                bans=dict(motorcycle=sorted(at[w] for w in small), tricycle=sorted(at[w] for w in trike), car=sorted(at[w] for w in own), private=sorted(at[w] for w in private), truck=sorted(at[w] for w in truck)),
                stops={k: sorted(set(v)) for k, v in stops.items()})
-    f = ROOT / 'public/cities/routes.json'; f.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    f = ROOT / 'public/metro/routes.json'; f.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f'{f.stat().st_size // 1000} kB, {time.time() - t0:.0f}s')
 
 

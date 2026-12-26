@@ -1,4 +1,4 @@
-// Caloocan's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/landmarks.js.
+// Caloocan's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/map/landmarks.js.
 export default ({ landmark }) => {
   // Bonifacio Monument (Monumento): a slim granite pylon with Winged Victory on top and bronze Katipuneros around the foot
   landmark({ name: 'Bonifacio Monument', at: [-6036.2, 9639.9], turn: 270, clear: 14 }, k => {

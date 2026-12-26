@@ -1,4 +1,4 @@
-// Taguig's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/landmarks.js.
+// Taguig's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/map/landmarks.js.
 export default ({ landmark }) => {
   // Metrobank Center (Grand Hyatt Manila): the country's tallest building, roof at 282 m and spire to 318 m
   landmark({ name: 'Grand Hyatt Manila', at: [1293.2, -1441], turn: 72, glow: .06 }, k => {

@@ -1,4 +1,4 @@
-// Mandaluyong's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/landmarks.js.
+// Mandaluyong's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/map/landmarks.js.
 export default ({ landmark }) => {
   // One Shangri-La Place: twin towers, 227 metres, over the mall wing
   landmark({ name: 'One Shangri-La Place', at: [1693.5, 1294], turn: 135, glow: .06 }, k => {

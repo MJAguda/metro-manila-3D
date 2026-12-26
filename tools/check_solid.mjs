@@ -1,14 +1,14 @@
 // Drives traffic around one point and counts vehicles that touch a building, a column or a wall. Viewer's server must run.
 //   node tools/check_solid.mjs 121.0537 14.5812 [seconds] [radius]
-const src = process.env.SRC || new URL('../public/src/', import.meta.url).href, { Traffic, estimate, touch } = await import(src + 'traffic.js');
-const { draw } = await import(src + 'fleet.js');
+const src = process.env.SRC || new URL('../public/src/', import.meta.url).href, { Traffic, estimate, touch } = await import(src + 'traffic/traffic.js');
+const { draw } = await import(src + 'traffic/fleet.js');
 const [lon, lat, secs = 60, radius = 700] = process.argv.slice(2).map(Number), X = (lon - 121.04) * 107757, Z = -(lat - 14.57) * 110631, url = 'http://localhost:8840/cities/', get = async u => { const r = await fetch(url + u); return r.ok ? r.json() : null; };
 let q = 7; const random = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
-const T = new Traffic({ fleet: draw, lines: await get('routes.json'), metres: (await get('roads.json')).laneMetres, count: estimate(.8), lengths: { car: 4.4, van: 4.9, jeepney: 6.8, bus: 11.5, tricycle: 2.5, motorcycle: 2 }, radius, random, seen: () => false }); T.level = .8;
+const T = new Traffic({ fleet: draw, lines: await get('../metro/routes.json'), metres: (await get('../metro/roads.json')).laneMetres, count: estimate(.8), lengths: { car: 4.4, van: 4.9, jeepney: 6.8, bus: 11.5, tricycle: 2.5, motorcycle: 2 }, radius, random, seen: () => false }); T.level = .8;
 const land = [], ground = (x, z) => { for (const [g, a] of land) { const i = Math.round((x - g.x0) / 10), j = Math.round((-z - g.y0) / 10); if (i >= 0 && j >= 0 && i < g.nx && j < g.ny) return a[j * g.nx + i] / 100; } return -99; };
 const grid = new Map(), put = (o, x0, z0, x1, z1) => { for (let i = Math.floor(x0 / 20); i <= Math.floor(x1 / 20); i++) for (let j = Math.floor(z0 / 20); j <= Math.floor(z1 / 20); j++) { const k = i + '_' + j; (grid.get(k) || grid.set(k, []).get(k)).push(o); } };
 const column = (c, ox, oy) => { const a = c[3] / 100, S = Math.sin(a), C = Math.cos(a); for (const o of c.slice(7)) { const x = ox + c[0] / 10 - S * o / 10, y = oy + c[1] / 10 + C * o / 10; put({ kind: 'column', x, z: -y, dx: C, dz: -S, l: .9, w: c[4] / 20, y0: -99, y1: c[2] / 10 - 1.5, id: `${x.toFixed(0)},${y.toFixed(0)}` }, x - 3, -y - 3, x + 3, -y + 3); } };
-(await get('rail.json')).piers.filter(p => Math.hypot(p[0] / 10 - X, p[1] / 10 + Z) < 1500).forEach(p => column(p, 0, 0));
+(await get('../metro/rail.json')).piers.filter(p => Math.hypot(p[0] / 10 - X, p[1] / 10 + Z) < 1500).forEach(p => column(p, 0, 0));
 for (const [c] of await get('index.json')) { const m = await get(c + '/tiles/area.json'); if (Math.abs((m.view[0] + m.view[2]) / 2 - X) < (m.view[2] - m.view[0]) / 2 + 900 && Math.abs((m.view[1] + m.view[3]) / 2 + Z) < (m.view[3] - m.view[1]) / 2 + 900) land.push([m.ground, new Int16Array(await (await fetch(url + c + '/tiles/ground.bin')).arrayBuffer())]);
   await Promise.all(m.roads.filter(([i, j]) => Math.abs((i + .5) * 1000 - X) < radius + 900 && Math.abs((j + .5) * 1000 + Z) < radius + 900).map(async ([i, j]) => T.add(await get(`${c}/tiles/n_${i}_${j}.json`))));
   await Promise.all(m.tiles.filter(([i, j]) => Math.abs(i * 250 + 125 - X) < radius + 150 && Math.abs(j * 250 + 125 + Z) < radius + 150).map(async ([i, j]) => { const D = await get(`${c}/tiles/${i}_${j}.json`), ox = i * 250, oy = j * 250; if (!D) return;

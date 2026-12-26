@@ -1,4 +1,4 @@
-// Quezon City's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/landmarks.js.
+// Quezon City's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/map/landmarks.js.
 export default ({ landmark }) => {
   // Quezon Memorial Shrine: three pylons, 66 metres, each with an angel at the top, over a round mausoleum
   landmark({ name: 'Quezon Memorial Shrine', at: [883.8, 8932.1], turn: 55 }, k => {

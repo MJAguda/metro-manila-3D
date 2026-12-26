@@ -1,4 +1,4 @@
-// Makati's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/landmarks.js.
+// Makati's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/map/landmarks.js.
 export default ({ landmark }) => {
   // PBCom Tower: 259 metres, blue-green glass with pale ribs, stepped top and mast; it rises from the mapped podium
   landmark({ name: 'PBCom Tower', at: [-2223.7, -1270.2], turn: 56, glow: .05 }, k => {

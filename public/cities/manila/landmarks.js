@@ -1,4 +1,4 @@
-// Manila's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/landmarks.js.
+// Manila's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/map/landmarks.js.
 const STONE = '#cfc4ad', PALE = '#ddd3bd', TRIM = '#efe8d8', DARK = '#8f8674', BRONZE = '#5d4f3a', SLATE = '#5f6e6c';
 export default ({ landmark }) => {
   // Manila Cathedral: Romanesque front, green-grey dome over the crossing, square bell tower on its own beside the front

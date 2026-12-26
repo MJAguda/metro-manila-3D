@@ -1,6 +1,6 @@
 """All roads of the metro in one small file, for trip times and the list of main roads: python3 tools/graph.py   (after the cities, half a minute)
 
-public/cities/graph.json, loaded when it is first needed:
+public/metro/graph.json, loaded when it is first needed:
   names   road names
   n       junctions: x, y in decimetres, 1 if it has traffic lights, one after the other
   e       pieces of road: from, to, class, flags, name (-1: none), length in dm, points between the ends, x, y, ... from the start
@@ -11,7 +11,7 @@ from shapely import LineString
 ROOT = Path(__file__).resolve().parent.parent
 
 def main():
-    t0 = time.time(); R = json.loads((ROOT / 'public/cities/routes.json').read_text(encoding='utf-8')); bans = {k: {R['ways'][i] for i in v} for k, v in R['bans'].items()}
+    t0 = time.time(); R = json.loads((ROOT / 'public/metro/routes.json').read_text(encoding='utf-8')); bans = {k: {R['ways'][i] for i in v} for k, v in R['bans'].items()}
     tag = {w[0]: w[2] for w in pickle.load(open(ROOT / 'data/work/ncr.pkl', 'rb'))['ways'] if w[2].get('highway')}
     names, node, N, E, seen = {}, {}, [], [], {}
     for f in sorted((ROOT / 'public/cities').glob('*/tiles/n_*.json')):
@@ -35,7 +35,7 @@ def main():
             for u, v in S: out += [round(u - x), round(v - y)]; x, y = round(u), round(v)
             seen[q[0]] = len(E) + 2
             E.append([a, b, q[3], (2 if way in bans['motorcycle'] else 0) | (4 if way in bans['car'] else 0) | (8 if way in bans['private'] else 0), nm, round(T), len(S), *out])
-    f = ROOT / 'public/cities/graph.json'; f.write_text(json.dumps(dict(names=list(names), n=N, e=[v for q in E for v in q]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    f = ROOT / 'public/metro/graph.json'; f.write_text(json.dumps(dict(names=list(names), n=N, e=[v for q in E for v in q]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(len(E), 'pieces of road,', len(N) // 3, 'junctions,', len(names), 'names,', f'{f.stat().st_size / 1e6:.1f} MB, {time.time() - t0:.0f}s')
 
 if __name__ == '__main__': main()

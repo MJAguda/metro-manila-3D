@@ -1,4 +1,4 @@
-// Pasay's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/landmarks.js.
+// Pasay's landmarks. Only this city uses this file: edit it, then reload the page. The parts are explained in src/map/landmarks.js.
 export default ({ landmark }) => {
   // the globe in front of SM Mall of Asia: steel lattice with blue screens and the land masses
   landmark({ name: 'Mall of Asia Globe', at: [-6002.8, -3847], turn: 0, glow: .5, clear: 8 }, k => {

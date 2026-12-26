@@ -1,6 +1,6 @@
 """Builds the railways of the whole metro: python3 tools/rail.py   (after the cities, about a minute)
 
-Lines cross city borders, so they are not part of any one city. Everything goes to public/cities/rail.json:
+Lines cross city borders, so they are not part of any one city. Everything goes to public/metro/rail.json:
 through tracks joined end to end with a smooth height, sidings, columns that stand clear of the lanes, and stations.
 Which stations a line has, its trains and its colours are listed in LINES below."""
 import collections, heapq, json, math, pickle, sys, time
@@ -311,8 +311,8 @@ def main():
     ids = sorted(gone)
     res = dict(lines=out, stations=stations, sidings=side, piers=piers, replaces=ids, cities=slugs,
                sidingOf=[city(s[1 + len(s) // 8 * 4] / 100, s[2 + len(s) // 8 * 4] / 100) for s in side], pierOf=[city(p[0] / 10, p[1] / 10) for p in piers])
-    (ROOT / 'public/cities/rail.json').write_text(json.dumps(res, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    print(f'{len(stations)} stations, {len(piers)} columns, {len(side)} sidings, {len(ids)} mapped outlines replaced, {(ROOT / "public/cities/rail.json").stat().st_size // 1000} kB, {time.time() - t0:.0f}s')
+    (ROOT / 'public/metro/rail.json').write_text(json.dumps(res, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    print(f'{len(stations)} stations, {len(piers)} columns, {len(side)} sidings, {len(ids)} mapped outlines replaced, {(ROOT / "public/metro/rail.json").stat().st_size // 1000} kB, {time.time() - t0:.0f}s')
 
 
 if __name__ == '__main__':

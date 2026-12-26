@@ -367,7 +367,7 @@ def build(name, only_roads=False):
         if 'building' in t:
             raw += [(-id_, o, t) for o, _ in rings if near(o[0])]      # relations get a minus sign
     left = set(ed['BUILDINGS'])
-    railways = ROOT / 'public/cities/rail.json'             # stations are drawn with their railway line, see tools/rail.py
+    railways = ROOT / 'public/metro/rail.json'             # stations are drawn with their railway line, see tools/rail.py
     lines_ = json.loads(railways.read_text(encoding='utf-8')) if railways.exists() else dict(replaces=[], piers=[])
     stations, piers = set(lines_['replaces']), [c for c in lines_['piers'] if own(c[0] / 10, c[1] / 10)]
     raw = [r for r in raw if r[0] not in stations]
